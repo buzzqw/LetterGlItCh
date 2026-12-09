@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           letterglitch
-Version:        1.4.0
+Version:        1.4.1
 Release:        1
 Summary:        Neon letter-glitch screensaver for X11 and Wayland
 License:        MIT
@@ -61,6 +61,10 @@ sed 's|@BIN@|%{_libexecdir}/xscreensaver/letterglitch|g' \
 %doc README.md LICENSE preview.png
 
 %changelog
+* Wed Dec 09 2026 buzzqw <azanzani@gmail.com> - 1.4.1-1
+- Wayland: copy the complete frame into each transport buffer to avoid stale
+  cells when the compositor alternates between buffers.
+
 * Wed Dec 09 2026 buzzqw <azanzani@gmail.com> - 1.4.0-1
 - Add a native Wayland backend: wlr-layer-shell overlay and xdg-shell fullscreen.
 

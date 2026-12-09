@@ -85,7 +85,7 @@ rendering through **cairo** and **MIT-SHM**.
 ### If you use the `.deb` package
 
 ```bash
-sudo apt install ./letterglitch_1.4.0_amd64.deb
+sudo apt install ./letterglitch_1.4.1_amd64.deb
 ```
 
 Dependencies (`libcairo2`, `libx11-6`, `libxext6`) are installed automatically
@@ -94,7 +94,7 @@ by `apt` if missing.
 ### If you use the `.rpm` package
 
 ```bash
-sudo dnf install ./letterglitch-1.4.0-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.4.1-1.x86_64.rpm
 ```
 
 On RHEL/CentOS you may need the repositories that provide cairo/X11 (they are
@@ -126,7 +126,7 @@ or build it yourself with `packaging/build-deb.sh`.
 
 ```bash
 cd ~/Downloads
-sudo apt install ./letterglitch_1.4.0_amd64.deb
+sudo apt install ./letterglitch_1.4.1_amd64.deb
 ```
 
 The package installs:
@@ -144,7 +144,7 @@ or build it yourself with `packaging/build-rpm.sh`.
 
 ```bash
 cd ~/Downloads
-sudo dnf install ./letterglitch-1.4.0-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.4.1-1.x86_64.rpm
 ```
 
 The package installs:
@@ -161,8 +161,8 @@ The `.run` file is a self-extracting installer: it compiles the program on the
 target machine, so the build dependencies listed above are required.
 
 ```bash
-chmod +x letterglitch-1.4.0.run
-./letterglitch-1.4.0.run
+chmod +x letterglitch-1.4.1.run
+./letterglitch-1.4.1.run
 ```
 
 With no options the installer detects the available screensavers and sets up
@@ -180,11 +180,11 @@ every supported one:
 Available options:
 
 ```bash
-./letterglitch-1.4.0.run                 # detect and install for every supported screensaver
-./letterglitch-1.4.0.run --system        # xfce4-screensaver only (sudo)
-./letterglitch-1.4.0.run --xscreensaver  # xscreensaver only
-./letterglitch-1.4.0.run --user          # ~/.local/bin only
-./letterglitch-1.4.0.run --uninstall     # remove everything
+./letterglitch-1.4.1.run                 # detect and install for every supported screensaver
+./letterglitch-1.4.1.run --system        # xfce4-screensaver only (sudo)
+./letterglitch-1.4.1.run --xscreensaver  # xscreensaver only
+./letterglitch-1.4.1.run --user          # ~/.local/bin only
+./letterglitch-1.4.1.run --uninstall     # remove everything
 ```
 
 ### From source
@@ -445,7 +445,7 @@ sudo dnf remove letterglitch
 ### `.run` installer
 
 ```bash
-./letterglitch-1.4.0.run --uninstall
+./letterglitch-1.4.1.run --uninstall
 ```
 
 This removes the binaries, the `~/.xscreensaver` entry, the XML file and the

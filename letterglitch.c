@@ -55,7 +55,7 @@
 #define DEFAULT_CHARS  "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$&*()-_+=/[]{};:<>,0123456789"
 #define DEFAULT_BG     "#101010"
 
-#define VERSION "1.4.0"
+#define VERSION "1.4.1"
 #define GLOW_EVERY 2                  /* ricalcola l'alone ogni N frame       */
 
 typedef struct {
@@ -1541,28 +1541,13 @@ static void wayland_commit(App *a) {
     uint32_t *dst = a->wl_maps[idx];
     int dst_stride = a->wl_stride / 4;
 
-    if (a->wl_full_damage) {
-        for (int y = 0; y < a->height; y++)
-            memcpy(dst + (size_t)y * dst_stride,
-                   a->pix + (size_t)y * a->pstride,
-                   (size_t)a->width * 4);
-    } else {
-        for (int i = 0; i < a->wl_ndamage; i++) {
-            int x = a->wl_damage[i].x;
-            int y = a->wl_damage[i].y;
-            int w = a->wl_damage[i].w;
-            int h = a->wl_damage[i].h;
-            if (x < 0) { w += x; x = 0; }
-            if (y < 0) { h += y; y = 0; }
-            if (x + w > a->width) w = a->width - x;
-            if (y + h > a->height) h = a->height - y;
-            if (w <= 0 || h <= 0) continue;
-            for (int row = 0; row < h; row++)
-                memcpy(dst + (size_t)(y + row) * dst_stride + x,
-                       a->pix + (size_t)(y + row) * a->pstride + x,
-                       (size_t)w * 4);
-        }
-    }
+    /* Each transport buffer must hold the complete frame because the
+     * compositor may display either one; only the damage rectangles below
+     * are uploaded. */
+    for (int y = 0; y < a->height; y++)
+        memcpy(dst + (size_t)y * dst_stride,
+               a->pix + (size_t)y * a->pstride,
+               (size_t)a->width * 4);
 
     if (a->wl_full_damage) {
         wl_surface_damage(a->wl_surface, 0, 0, a->width, a->height);
