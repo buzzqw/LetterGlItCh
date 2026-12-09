@@ -4,6 +4,27 @@ PKGS     = cairo x11 xext
 PKG_CFLAGS := $(shell pkg-config --cflags $(PKGS))
 PKG_LIBS   := $(shell pkg-config --libs $(PKGS))
 
+# Wayland is optional: if the client library and wayland-scanner are present,
+# build the native Wayland backend as well.
+WAYLAND_AVAILABLE := $(shell command -v wayland-scanner >/dev/null 2>&1 && \
+                             pkg-config --exists wayland-client && echo 1)
+ifeq ($(WAYLAND_AVAILABLE),1)
+WL_CFLAGS := -DHAVE_WAYLAND -Iprotocols \
+             $(shell pkg-config --cflags wayland-client)
+WL_LIBS   := $(shell pkg-config --libs wayland-client)
+WL_GEN    := protocols/xdg-shell-client-protocol.h \
+             protocols/xdg-shell-protocol.c \
+             protocols/wlr-layer-shell-unstable-v1-client-protocol.h \
+             protocols/wlr-layer-shell-unstable-v1-protocol.c
+WL_SRCS   := protocols/xdg-shell-protocol.c \
+             protocols/wlr-layer-shell-unstable-v1-protocol.c
+else
+WL_CFLAGS :=
+WL_LIBS   :=
+WL_GEN    :=
+WL_SRCS   :=
+endif
+
 PREFIX      ?= $(HOME)/.local
 BIN          = $(PREFIX)/bin/letterglitch
 DESKTOP_DIR  = $(HOME)/.local/share/applications/screensavers
@@ -12,8 +33,21 @@ DESTDIR     ?=
 
 all: letterglitch
 
-letterglitch: letterglitch.c
-	$(CC) $(CFLAGS) $(PKG_CFLAGS) -o $@ $< $(PKG_LIBS) -lm
+protocols/xdg-shell-client-protocol.h: protocols/xdg-shell.xml
+	wayland-scanner client-header $< $@
+
+protocols/xdg-shell-protocol.c: protocols/xdg-shell.xml
+	wayland-scanner private-code $< $@
+
+protocols/wlr-layer-shell-unstable-v1-client-protocol.h: protocols/wlr-layer-shell-unstable-v1.xml
+	wayland-scanner client-header $< $@
+
+protocols/wlr-layer-shell-unstable-v1-protocol.c: protocols/wlr-layer-shell-unstable-v1.xml
+	wayland-scanner private-code $< $@
+
+letterglitch: letterglitch.c $(WL_GEN)
+	$(CC) $(CFLAGS) $(PKG_CFLAGS) $(WL_CFLAGS) -o $@ letterglitch.c \
+		$(WL_SRCS) $(PKG_LIBS) $(WL_LIBS) -lm
 
 # Installazione solo utente (utile per xscreensaver o avvio manuale).
 install-user: letterglitch
@@ -53,6 +87,7 @@ packages:
 
 clean:
 	rm -f letterglitch
+	rm -f protocols/*-client-protocol.h protocols/*-protocol.c
 	rm -rf build
 
 distclean: clean

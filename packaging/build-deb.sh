@@ -2,7 +2,7 @@
 #
 # Build the Debian/Ubuntu package in dist/.
 # Requires: build-essential, pkg-config, libcairo2-dev, libx11-dev,
-#           libxext-dev, dpkg-dev.
+#           libxext-dev, libwayland-dev, dpkg-dev.
 #
 set -euo pipefail
 
@@ -53,14 +53,16 @@ Version: $version
 Section: x11
 Priority: optional
 Architecture: $arch
-Depends: libc6 (>= 2.34), libcairo2, libx11-6, libxext6
+Depends: libc6 (>= 2.34), libcairo2, libx11-6, libxext6, libwayland-client0
 Recommends: xscreensaver | xfce4-screensaver
 Maintainer: buzzqw <azanzani@gmail.com>
 Homepage: https://github.com/buzzqw/LetterGlItCh
-Description: Neon letter-glitch screensaver for X11
+Description: Neon letter-glitch screensaver for X11 and Wayland
  LetterGlItCh is a bright neon letter-glitch screensaver inspired by
- tpoe.dev. It works with xscreensaver and xfce4-screensaver and can be
- configured from xscreensaver-settings.
+ tpoe.dev. It works with xscreensaver and xfce4-screensaver on X11 and
+ with a native Wayland backend (wlr-layer-shell or xdg-shell). The
+ xscreensaver settings panel exposes glow, brightness, speed, colors and
+ more.
 EOF
 
 {

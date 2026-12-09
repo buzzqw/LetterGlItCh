@@ -20,7 +20,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential pkg-config libcairo2-dev libx11-dev libxext-dev \
-            dpkg-dev git ca-certificates
+            libwayland-dev dpkg-dev git ca-certificates
       - name: Build .deb
         run: ./packaging/build-deb.sh
       - uses: actions/upload-artifact@v4
@@ -39,7 +39,7 @@ jobs:
         run: |
           dnf -y install \
             gcc make pkgconf-pkg-config cairo-devel libX11-devel libXext-devel \
-            rpm-build git tar gzip
+            wayland-devel rpm-build git tar gzip
       - name: Build .rpm
         run: ./packaging/build-rpm.sh
       - uses: actions/upload-artifact@v4

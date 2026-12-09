@@ -5,16 +5,17 @@
 <h1 align="center">LetterGlItCh</h1>
 
 <p align="center">
-  <b>A Linux/X11 screensaver with letters and symbols glitching through neon colors.</b><br>
+  <b>A Linux screensaver with letters and symbols glitching through neon colors.</b><br>
   Inspired by the <i>LetterGlitch</i> effect from <a href="https://tpoe.dev/">tpoe.dev</a>.<br>
-  Works with <b>xscreensaver</b>, <b>xfce4-screensaver</b>, on the root window or as a preview window.
+  Works with <b>xscreensaver</b>, <b>xfce4-screensaver</b>, <b>native Wayland</b>
+  (wlr-layer-shell), on the root window or as a preview window.
 </p>
 
 <p align="center">
   <a href="https://github.com/buzzqw/LetterGlItCh/releases/latest"><img src="https://img.shields.io/github/v/release/buzzqw/LetterGlItCh?label=release" alt="Latest release"></a>
   <a href="https://github.com/buzzqw/LetterGlItCh/actions/workflows/release.yml"><img src="https://github.com/buzzqw/LetterGlItCh/actions/workflows/release.yml/badge.svg" alt="Build status"></a>
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License">
-  <img src="https://img.shields.io/badge/Linux-X11-1793D1?logo=linux&logoColor=white" alt="Linux X11">
+  <img src="https://img.shields.io/badge/Linux-X11%20%2B%20Wayland-1793D1?logo=linux&logoColor=white" alt="Linux X11 and Wayland">
 </p>
 
 A grid of monospace characters that constantly change letter and color, fading
@@ -37,6 +38,7 @@ rendering through **cairo** and **MIT-SHM**.
   - [Any distribution (.run)](#any-distribution-run)
   - [From source](#from-source)
 - [Configuration](#configuration)
+- [Native Wayland](#native-wayland)
 - [Command-line usage](#command-line-usage)
 - [Uninstallation](#uninstallation)
 - [Building packages](#building-packages)
@@ -55,9 +57,12 @@ rendering through **cairo** and **MIT-SHM**.
 - optional neon glow (`-glow`)
 - works with **xscreensaver**, **xfce4-screensaver**, on the root window or as
   a preview window
+- **native Wayland** backend: `wlr-layer-shell` overlay for Sway, Hyprland and
+  other wlroots compositors, plus an `xdg-shell` fullscreen mode
 - **Settings** panel in `xscreensaver-settings` for glow, brightness, speed,
   density, fade, fps, font, palette, background, characters and more
-- fast rendering: cairo + X11 MIT-SHM, redrawing only the cells that change
+- fast rendering: cairo + X11 MIT-SHM / Wayland `wl_shm`, redrawing only the
+  cells that change
 - no exotic dependencies: just cairo, X11 and Xext
 - a single C file, no external assets
 - MIT license
@@ -66,17 +71,21 @@ rendering through **cairo** and **MIT-SHM**.
 
 ## Requirements
 
-- **Linux with X11** (not native Wayland; XWayland is required on Wayland)
-- one of:
+- **Linux** with **X11** or **Wayland**
+- on X11, one of:
   - `xscreensaver` (recommended, with the full settings panel)
   - `xfce4-screensaver`
+- on Wayland:
+  - for the overlay mode, a compositor with `wlr-layer-shell`
+    (Sway, Hyprland, Wayfire, etc.)
+  - for the fullscreen mode, any compositor with `xdg-shell`
 - for the prebuilt packages: `glibc` ≥ 2.34
   (Debian 12+, Ubuntu 22.04+, Fedora 39+, RHEL 9+)
 
 ### If you use the `.deb` package
 
 ```bash
-sudo apt install ./letterglitch_1.3.2_amd64.deb
+sudo apt install ./letterglitch_1.4.0_amd64.deb
 ```
 
 Dependencies (`libcairo2`, `libx11-6`, `libxext6`) are installed automatically
@@ -85,7 +94,7 @@ by `apt` if missing.
 ### If you use the `.rpm` package
 
 ```bash
-sudo dnf install ./letterglitch-1.3.2-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.4.0-1.x86_64.rpm
 ```
 
 On RHEL/CentOS you may need the repositories that provide cairo/X11 (they are
@@ -97,10 +106,14 @@ You need a compiler and the development libraries:
 
 | Distribution | Command |
 |---|---|
-| Debian / Ubuntu | `sudo apt install build-essential pkg-config libcairo2-dev libx11-dev libxext-dev` |
-| Fedora / RHEL | `sudo dnf install gcc make pkgconf cairo-devel libX11-devel libXext-devel` |
-| Arch / Manjaro | `sudo pacman -S base-devel cairo libx11 libxext` |
-| openSUSE | `sudo zypper install gcc make pkg-config cairo-devel libX11-devel libXext-devel` |
+| Debian / Ubuntu | `sudo apt install build-essential pkg-config libcairo2-dev libx11-dev libxext-dev libwayland-dev` |
+| Fedora / RHEL | `sudo dnf install gcc make pkgconf cairo-devel libX11-devel libXext-devel wayland-devel` |
+| Arch / Manjaro | `sudo pacman -S base-devel cairo libx11 libxext wayland` |
+| openSUSE | `sudo zypper install gcc make pkg-config cairo-devel libX11-devel libXext-devel wayland-devel` |
+
+Wayland support is optional at build time: if `wayland-client` and
+`wayland-scanner` are not available, the binary is built with the X11 backend
+only.
 
 ---
 
@@ -113,7 +126,7 @@ or build it yourself with `packaging/build-deb.sh`.
 
 ```bash
 cd ~/Downloads
-sudo apt install ./letterglitch_1.3.2_amd64.deb
+sudo apt install ./letterglitch_1.4.0_amd64.deb
 ```
 
 The package installs:
@@ -131,7 +144,7 @@ or build it yourself with `packaging/build-rpm.sh`.
 
 ```bash
 cd ~/Downloads
-sudo dnf install ./letterglitch-1.3.2-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.4.0-1.x86_64.rpm
 ```
 
 The package installs:
@@ -148,8 +161,8 @@ The `.run` file is a self-extracting installer: it compiles the program on the
 target machine, so the build dependencies listed above are required.
 
 ```bash
-chmod +x letterglitch-1.3.2.run
-./letterglitch-1.3.2.run
+chmod +x letterglitch-1.4.0.run
+./letterglitch-1.4.0.run
 ```
 
 With no options the installer detects the available screensavers and sets up
@@ -167,11 +180,11 @@ every supported one:
 Available options:
 
 ```bash
-./letterglitch-1.3.2.run                 # detect and install for every supported screensaver
-./letterglitch-1.3.2.run --system        # xfce4-screensaver only (sudo)
-./letterglitch-1.3.2.run --xscreensaver  # xscreensaver only
-./letterglitch-1.3.2.run --user          # ~/.local/bin only
-./letterglitch-1.3.2.run --uninstall     # remove everything
+./letterglitch-1.4.0.run                 # detect and install for every supported screensaver
+./letterglitch-1.4.0.run --system        # xfce4-screensaver only (sudo)
+./letterglitch-1.4.0.run --xscreensaver  # xscreensaver only
+./letterglitch-1.4.0.run --user          # ~/.local/bin only
+./letterglitch-1.4.0.run --uninstall     # remove everything
 ```
 
 ### From source
@@ -255,6 +268,81 @@ Reinstalling updates only the program path: the options are preserved.
 
 ---
 
+## Native Wayland
+
+The same binary includes a native Wayland backend and does not require
+XWayland for the modes below.
+
+### Overlay mode (wlroots)
+
+```bash
+letterglitch -wayland-layer
+```
+
+This creates a fullscreen overlay using `wlr-layer-shell` on the first
+`wl_output`. It works on Sway, Hyprland, Wayfire and other wlroots-based
+compositors. The overlay has no keyboard input: you start it when the session
+is idle and kill it on resume.
+
+Example with `swayidle`:
+
+```ini
+# ~/.config/swayidle/config
+timeout 300  'letterglitch -wayland-layer' \
+resume       'pkill -f "letterglitch -wayland-layer"'
+```
+
+Example with `hypridle`:
+
+```ini
+# ~/.config/hypr/hypridle.conf
+general {
+    lock_cmd = pidof hyprlock || hyprlock
+}
+
+listener {
+    timeout = 300
+    on-timeout = letterglitch -wayland-layer
+    on-resume = pkill -f "letterglitch -wayland-layer"
+}
+```
+
+### Fullscreen mode (any compositor)
+
+```bash
+letterglitch -wayland-fullscreen
+```
+
+This creates a normal fullscreen `xdg-shell` window. It works on every
+compositor that implements `xdg-shell`, including GNOME and KDE Plasma, and
+exits on a key press when the compositor gives it keyboard focus. It is not
+automatically tied to the desktop idle/lock mechanism.
+
+### Automatic selection
+
+```bash
+letterglitch -wayland   # layer if wlr-layer-shell exists, otherwise fullscreen
+letterglitch -x11       # force the X11 backend
+```
+
+### GNOME and KDE Plasma
+
+Modern GNOME and KDE Plasma do not run external screensaver executables:
+
+- **GNOME Shell** owns the lock screen. Extensions are disabled in the
+  `unlock-dialog` session mode, so a third-party screensaver cannot attach to
+  it. On X11 you can disable the GNOME lock and use xscreensaver instead.
+- **KDE Plasma** uses `kscreenlocker`. It does not launch external screensaver
+  programs, but it does support QML wallpaper plugins for the lock screen.
+  A native KDE integration would therefore be a separate QML/Plasma wallpaper
+  plugin, not this C binary.
+
+`letterglitch -wayland-fullscreen` can still be launched manually or by an
+idle helper on these desktops, but it will be a normal fullscreen window, not
+their native lock screen.
+
+---
+
 ## Command-line usage
 
 ```bash
@@ -263,6 +351,8 @@ letterglitch -preview 1280x720        # custom size
 letterglitch -root                    # draw on the root window
 letterglitch -window 0x123456         # draw into the given X window
 letterglitch -snapshot test.png -size 1920x1080
+letterglitch -wayland-layer           # native Wayland overlay (wlroots)
+letterglitch -wayland-fullscreen      # native Wayland fullscreen window
 ```
 
 Main options:
@@ -293,6 +383,10 @@ Main options:
 -root              draw on the root window
 -window ID         draw into the given X window
 -snapshot FILE.png save one frame and exit
+-wayland           Wayland: layer if available, otherwise fullscreen
+-wayland-layer     Wayland overlay via wlr-layer-shell
+-wayland-fullscreen Wayland fullscreen xdg-shell window
+-x11               force the X11 backend
 -help              help
 -version           version
 ```
@@ -351,7 +445,7 @@ sudo dnf remove letterglitch
 ### `.run` installer
 
 ```bash
-./letterglitch-1.3.2.run --uninstall
+./letterglitch-1.4.0.run --uninstall
 ```
 
 This removes the binaries, the `~/.xscreensaver` entry, the XML file and the
@@ -412,9 +506,10 @@ packaging/build-rpm.sh
 
 ### Performance
 
-Each glyph is rendered once and then copied into the buffer; only changed
-bands are sent to the X server. With `-glow` the glow layer is updated every
-other frame.
+Each glyph is rendered once and then copied into the buffer; on X11 only
+changed bands are sent to the server, and on Wayland only damaged rectangles
+are copied into the next `wl_shm` buffer. With `-glow` the glow layer is updated
+every other frame.
 
 ---
 
@@ -443,9 +538,18 @@ If you do not use `xfce4-terminal`, replace it with
 
 ### Wayland
 
-The program draws on X11. On a Wayland session it works through XWayland, but
-the screensaver must be started by an X11 daemon (xscreensaver or
-xfce4-screensaver).
+- `cannot connect to a Wayland compositor`: make sure `WAYLAND_DISPLAY` and
+  `XDG_RUNTIME_DIR` are set in the environment that starts the program.
+- `wlr-layer-shell not available`: the compositor is not wlroots-based (or
+  does not expose the protocol). Use `-wayland-fullscreen` instead, or run
+  under Sway/Hyprland/Wayfire.
+- The overlay targets the first `wl_output`; multi-monitor support is not
+  implemented yet.
+- On GNOME/KDE the native lock screen cannot run external programs. Use the
+  X11/xscreensaver workaround or the fullscreen mode instead.
+
+On an X11 session, the program still uses X11 even if XWayland is present;
+use `-wayland-layer` or `-wayland-fullscreen` explicitly to select Wayland.
 
 ---
 

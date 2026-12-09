@@ -25,17 +25,27 @@
 #include <cairo/cairo-xlib.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ipc.h>
+#include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/shm.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifdef HAVE_WAYLAND
+#include <wayland-client.h>
+#include "xdg-shell-client-protocol.h"
+#include "wlr-layer-shell-unstable-v1-client-protocol.h"
+#endif
 
 #define GLOW_SCALE      0.25          /* glow layer resolution (1/4)          */
 #define GLOW_BLUR_RADIUS 3            /* blur radius on the 1/4 layer         */
@@ -45,7 +55,7 @@
 #define DEFAULT_CHARS  "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$&*()-_+=/[]{};:<>,0123456789"
 #define DEFAULT_BG     "#101010"
 
-#define VERSION "1.3.2"
+#define VERSION "1.4.0"
 #define GLOW_EVERY 2                  /* ricalcola l'alone ogni N frame       */
 
 typedef struct {
@@ -63,6 +73,12 @@ typedef struct {
     Color from;
     Color target;
 } Cell;
+
+enum {
+    BACKEND_X11 = 0,
+    BACKEND_WAYLAND_LAYER = 1,
+    BACKEND_WAYLAND_XDG = 2
+};
 
 typedef struct {
     /* configuration */
@@ -149,7 +165,50 @@ typedef struct {
     Cursor      blank_cursor;
     unsigned long frames;
     double      last_log;
+
+    /* backend selection */
+    int         backend;
+    int         want_wayland;   /* 1 = layer if available, 2 = xdg */
+
+#ifdef HAVE_WAYLAND
+    struct wl_display  *wl_dpy;
+    struct wl_registry *wl_registry;
+    struct wl_compositor *wl_compositor;
+    struct wl_shm      *wl_shm;
+    struct wl_output   *wl_output;
+    struct wl_seat     *wl_seat;
+    struct wl_keyboard *wl_keyboard;
+    uint32_t            wl_output_name, wl_seat_name;
+    uint32_t            wl_output_ver, wl_seat_ver;
+    struct wl_surface  *wl_surface;
+    struct wl_buffer   *wl_buffers[2];
+    void               *wl_maps[2];
+    int                 wl_busy[2];
+    size_t              wl_size;
+    int                 wl_stride;
+    int                 wl_configured;
+    int                 wl_need_resize;
+    int                 wl_pending_w, wl_pending_h;
+    int                 wl_full_damage;
+    int                 wl_ndamage;
+    struct { int x, y, w, h; } wl_damage[128];
+    int                 wl_out_w, wl_out_h;
+    struct xdg_wm_base *xdg_wm_base;
+    struct xdg_surface *xdg_surface;
+    struct xdg_toplevel *xdg_toplevel;
+    struct zwlr_layer_shell_v1 *layer_shell;
+    struct zwlr_layer_surface_v1 *layer_surface;
+#endif
 } App;
+
+#ifdef HAVE_WAYLAND
+static void wayland_setup_buffer(App *a);
+static void wayland_release_buffer(App *a, int wait);
+static void wayland_commit(App *a);
+static void wayland_add_damage(App *a, int x, int y, int w, int h);
+static void wayland_cleanup(App *a);
+#endif
+static int run_wayland(App *a);
 
 static volatile sig_atomic_t g_quit = 0;
 
@@ -319,6 +378,12 @@ static void usage(const char *argv0, FILE *out) {
 "  -window ID             draw into the given window (already done by\n"
 "                         xfce4-screensaver/xscreensaver via $XSCREENSAVER_WINDOW)\n"
 "  -snapshot FILE.png     save one PNG frame and exit (no display required)\n"
+"\n"
+"Wayland:\n"
+"  -wayland               native Wayland output (layer if available, else fullscreen)\n"
+"  -wayland-layer         native overlay via wlr-layer-shell\n"
+"  -wayland-fullscreen    fullscreen xdg-shell window (any compositor)\n"
+"  -x11                   force the X11 backend\n"
 "\n"
 "Appearance:\n"
 "  -colors LIST           palette, e.g. \"#07fdd7,#017e6b,#241a38\" (default: tpoe.dev site)\n"
@@ -708,6 +773,12 @@ static void put_rect(App *a, int x, int y, int w, int h) {
     if (x + w > a->width) w = a->width - x;
     if (y + h > a->height) h = a->height - y;
     if (w <= 0 || h <= 0) return;
+
+    if (a->backend != BACKEND_X11) {
+        wayland_add_damage(a, x, y, w, h);
+        return;
+    }
+
     if (a->use_shm)
         XShmPutImage(a->dpy, a->win, a->gc, a->ximage, x, y, x, y,
                      (unsigned)w, (unsigned)h, False);
@@ -717,6 +788,10 @@ static void put_rect(App *a, int x, int y, int w, int h) {
 }
 
 static void finish_present(App *a) {
+    if (a->backend != BACKEND_X11) {
+        wayland_commit(a);
+        return;
+    }
     if (a->use_shm)
         XSync(a->dpy, False);
     else
@@ -734,7 +809,7 @@ static void paint_all(App *a) {
 }
 
 static void render_full(App *a) {
-    if (!a->pix || !a->ximage) return;
+    if (!a->pix) return;
     paint_all(a);
     a->dirty = 0;
     put_rect(a, 0, 0, a->width, a->height);
@@ -743,7 +818,7 @@ static void render_full(App *a) {
 
 /* Redraw only the cells whose colour/character changed. */
 static int draw_dirty_cells(App *a) {
-    if (!a->pix || !a->ximage) return 0;
+    if (!a->pix) return 0;
     int drawn = 0;
 
     for (int r = 0; r < a->rows; r++) {
@@ -842,6 +917,10 @@ static int update_colors(App *a) {
 /* ------------------------------------------------------------------ */
 
 static void release_buffer(App *a) {
+    if (a->backend != BACKEND_X11) {
+        wayland_release_buffer(a, 1);
+        return;
+    }
     a->pix = NULL;
     if (a->surface) {
         cairo_surface_destroy(a->surface);
@@ -885,6 +964,11 @@ static int try_shm_attach(App *a) {
 static void setup_buffer(App *a) {
     release_buffer(a);
     if (a->width < 1 || a->height < 1) return;
+
+    if (a->backend != BACKEND_X11) {
+        wayland_setup_buffer(a);
+        return;
+    }
 
     cairo_format_t fmt = (a->depth == 32) ? CAIRO_FORMAT_ARGB32
                                           : CAIRO_FORMAT_RGB24;
@@ -1127,9 +1211,11 @@ static int use_root_window(App *a) {
 /* ------------------------------------------------------------------ */
 
 static void cleanup(App *a) {
-    if (a->dpy)
+    if (a->backend != BACKEND_X11) {
+        wayland_cleanup(a);
+    } else if (a->dpy) {
         release_buffer(a);
-    else if (a->surface) {
+    } else if (a->surface) {
         cairo_surface_destroy(a->surface);
     }
     if (a->dpy) {
@@ -1158,6 +1244,716 @@ static void cleanup(App *a) {
     free(a->cps);
     free(a->palette);
 }
+
+#ifdef HAVE_WAYLAND
+/* ------------------------------------------------------------------ */
+/* Wayland plumbing                                                    */
+/* ------------------------------------------------------------------ */
+
+#define MIN2(a, b) ((a) < (b) ? (a) : (b))
+
+static void wl_buffer_release_cb(void *data, struct wl_buffer *buffer) {
+    App *a = data;
+    for (int i = 0; i < 2; i++)
+        if (a->wl_buffers[i] == buffer)
+            a->wl_busy[i] = 0;
+}
+
+static const struct wl_buffer_listener wl_buffer_listener = {
+    .release = wl_buffer_release_cb
+};
+
+static void wl_registry_global(void *data, struct wl_registry *registry,
+                               uint32_t name, const char *interface,
+                               uint32_t version) {
+    App *a = data;
+
+    if (!strcmp(interface, wl_compositor_interface.name))
+        a->wl_compositor = wl_registry_bind(registry, name,
+                                            &wl_compositor_interface,
+                                            MIN2(version, 4u));
+    else if (!strcmp(interface, wl_shm_interface.name))
+        a->wl_shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
+    else if (!strcmp(interface, wl_output_interface.name) &&
+             !a->wl_output_name) {
+        a->wl_output_name = name;
+        a->wl_output_ver = MIN2(version, 2u);
+    } else if (!strcmp(interface, wl_seat_interface.name) &&
+               !a->wl_seat_name) {
+        a->wl_seat_name = name;
+        a->wl_seat_ver = MIN2(version, 5u);
+    } else if (!strcmp(interface, xdg_wm_base_interface.name) &&
+               !a->xdg_wm_base) {
+        a->xdg_wm_base = wl_registry_bind(registry, name,
+                                          &xdg_wm_base_interface,
+                                          MIN2(version, 2u));
+    } else if (!strcmp(interface, zwlr_layer_shell_v1_interface.name) &&
+               !a->layer_shell) {
+        a->layer_shell = wl_registry_bind(registry, name,
+                                          &zwlr_layer_shell_v1_interface,
+                                          MIN2(version, 4u));
+    }
+}
+
+static void wl_registry_global_remove(void *data, struct wl_registry *registry,
+                                      uint32_t name) {
+    (void)data; (void)registry; (void)name;
+}
+
+static const struct wl_registry_listener wl_registry_listener = {
+    .global = wl_registry_global,
+    .global_remove = wl_registry_global_remove
+};
+
+static void wl_output_geometry_cb(void *data, struct wl_output *output,
+                                  int32_t x, int32_t y, int32_t pw,
+                                  int32_t ph, int32_t subpixel,
+                                  const char *make, const char *model,
+                                  int32_t transform) {
+    (void)data; (void)output; (void)x; (void)y; (void)pw; (void)ph;
+    (void)subpixel; (void)make; (void)model; (void)transform;
+}
+
+static void wl_output_mode_cb(void *data, struct wl_output *output,
+                              uint32_t flags, int32_t width, int32_t height,
+                              int32_t refresh) {
+    App *a = data;
+    (void)output; (void)refresh;
+    if ((flags & WL_OUTPUT_MODE_CURRENT) && width > 0 && height > 0) {
+        a->wl_out_w = width;
+        a->wl_out_h = height;
+    }
+}
+
+static void wl_output_done_cb(void *data, struct wl_output *output) {
+    (void)data; (void)output;
+}
+
+static void wl_output_scale_cb(void *data, struct wl_output *output,
+                               int32_t factor) {
+    (void)data; (void)output; (void)factor;
+}
+
+static const struct wl_output_listener wl_output_listener = {
+    .geometry = wl_output_geometry_cb,
+    .mode = wl_output_mode_cb,
+    .done = wl_output_done_cb,
+    .scale = wl_output_scale_cb,
+};
+
+static const struct wl_keyboard_listener wl_keyboard_listener;
+
+static void wl_seat_capabilities_cb(void *data, struct wl_seat *seat,
+                                    uint32_t caps) {
+    App *a = data;
+    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !a->wl_keyboard) {
+        a->wl_keyboard = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(a->wl_keyboard, &wl_keyboard_listener, a);
+    } else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && a->wl_keyboard) {
+        wl_keyboard_destroy(a->wl_keyboard);
+        a->wl_keyboard = NULL;
+    }
+}
+
+static void wl_seat_name_cb(void *data, struct wl_seat *seat,
+                            const char *name) {
+    (void)data; (void)seat; (void)name;
+}
+
+static const struct wl_seat_listener wl_seat_listener = {
+    .capabilities = wl_seat_capabilities_cb,
+    .name = wl_seat_name_cb
+};
+
+static void wl_keyboard_keymap_cb(void *data, struct wl_keyboard *keyboard,
+                                  uint32_t format, int32_t fd, uint32_t size) {
+    (void)data; (void)keyboard; (void)format; (void)size;
+    if (fd >= 0) close(fd);
+}
+
+static void wl_keyboard_enter_cb(void *data, struct wl_keyboard *keyboard,
+                                 uint32_t serial, struct wl_surface *surface,
+                                 struct wl_array *keys) {
+    (void)data; (void)keyboard; (void)serial; (void)surface; (void)keys;
+}
+
+static void wl_keyboard_leave_cb(void *data, struct wl_keyboard *keyboard,
+                                 uint32_t serial, struct wl_surface *surface) {
+    (void)data; (void)keyboard; (void)serial; (void)surface;
+}
+
+static void wl_keyboard_key_cb(void *data, struct wl_keyboard *keyboard,
+                               uint32_t serial, uint32_t time, uint32_t key,
+                               uint32_t state) {
+    App *a = data;
+    (void)keyboard; (void)serial; (void)time; (void)key;
+    if (state == WL_KEYBOARD_KEY_STATE_PRESSED)
+        a->running = 0;
+}
+
+static void wl_keyboard_modifiers_cb(void *data, struct wl_keyboard *keyboard,
+                                     uint32_t serial, uint32_t mods_depressed,
+                                     uint32_t mods_latched,
+                                     uint32_t mods_locked, uint32_t group) {
+    (void)data; (void)keyboard; (void)serial; (void)mods_depressed;
+    (void)mods_latched; (void)mods_locked; (void)group;
+}
+
+static void wl_keyboard_repeat_info_cb(void *data,
+                                       struct wl_keyboard *keyboard,
+                                       int32_t rate, int32_t delay) {
+    (void)data; (void)keyboard; (void)rate; (void)delay;
+}
+
+static const struct wl_keyboard_listener wl_keyboard_listener = {
+    .keymap = wl_keyboard_keymap_cb,
+    .enter = wl_keyboard_enter_cb,
+    .leave = wl_keyboard_leave_cb,
+    .key = wl_keyboard_key_cb,
+    .modifiers = wl_keyboard_modifiers_cb,
+    .repeat_info = wl_keyboard_repeat_info_cb,
+};
+
+static void xdg_wm_base_ping_cb(void *data, struct xdg_wm_base *base,
+                                uint32_t serial) {
+    (void)data;
+    xdg_wm_base_pong(base, serial);
+}
+
+static const struct xdg_wm_base_listener xdg_wm_base_listener = {
+    .ping = xdg_wm_base_ping_cb
+};
+
+static void xdg_surface_configure_cb(void *data, struct xdg_surface *surface,
+                                     uint32_t serial) {
+    App *a = data;
+    xdg_surface_ack_configure(surface, serial);
+    a->wl_configured = 1;
+    if (a->wl_pending_w > 0 && a->wl_pending_h > 0 &&
+        (a->wl_pending_w != a->width || a->wl_pending_h != a->height)) {
+        a->width = a->wl_pending_w;
+        a->height = a->wl_pending_h;
+        a->wl_need_resize = 1;
+    }
+}
+
+static const struct xdg_surface_listener xdg_surface_listener = {
+    .configure = xdg_surface_configure_cb
+};
+
+static void xdg_toplevel_configure_cb(void *data,
+                                      struct xdg_toplevel *toplevel,
+                                      int32_t width, int32_t height,
+                                      struct wl_array *states) {
+    App *a = data;
+    (void)toplevel; (void)states;
+    if (width > 0) a->wl_pending_w = width;
+    if (height > 0) a->wl_pending_h = height;
+    if (width <= 0 && a->wl_out_w > 0) a->wl_pending_w = a->wl_out_w;
+    if (height <= 0 && a->wl_out_h > 0) a->wl_pending_h = a->wl_out_h;
+}
+
+static void xdg_toplevel_close_cb(void *data,
+                                  struct xdg_toplevel *toplevel) {
+    App *a = data;
+    (void)toplevel;
+    a->running = 0;
+}
+
+static void xdg_toplevel_bounds_cb(void *data,
+                                   struct xdg_toplevel *toplevel,
+                                   int32_t width, int32_t height) {
+    (void)data; (void)toplevel; (void)width; (void)height;
+}
+
+static void xdg_toplevel_caps_cb(void *data, struct xdg_toplevel *toplevel,
+                                 struct wl_array *caps) {
+    (void)data; (void)toplevel; (void)caps;
+}
+
+static const struct xdg_toplevel_listener xdg_toplevel_listener = {
+    .configure = xdg_toplevel_configure_cb,
+    .close = xdg_toplevel_close_cb,
+    .configure_bounds = xdg_toplevel_bounds_cb,
+    .wm_capabilities = xdg_toplevel_caps_cb,
+};
+
+static void layer_surface_configure_cb(void *data,
+                                       struct zwlr_layer_surface_v1 *surface,
+                                       uint32_t serial, uint32_t width,
+                                       uint32_t height) {
+    App *a = data;
+    zwlr_layer_surface_v1_ack_configure(surface, serial);
+    a->wl_configured = 1;
+    if (width == 0) width = (uint32_t)a->wl_out_w;
+    if (height == 0) height = (uint32_t)a->wl_out_h;
+    if (width > 0 && height > 0 &&
+        (width != (uint32_t)a->width || height != (uint32_t)a->height)) {
+        a->width = (int)width;
+        a->height = (int)height;
+        a->wl_need_resize = 1;
+    }
+}
+
+static void layer_surface_closed_cb(void *data,
+                                    struct zwlr_layer_surface_v1 *surface) {
+    App *a = data;
+    (void)surface;
+    a->running = 0;
+}
+
+static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
+    .configure = layer_surface_configure_cb,
+    .closed = layer_surface_closed_cb,
+};
+
+static void wayland_add_damage(App *a, int x, int y, int w, int h) {
+    if (a->wl_full_damage) return;
+    if (x <= 0 && y <= 0 && w >= a->width && h >= a->height) {
+        a->wl_full_damage = 1;
+        a->wl_ndamage = 0;
+        return;
+    }
+    if (a->wl_ndamage >= (int)(sizeof(a->wl_damage) / sizeof(a->wl_damage[0]))) {
+        a->wl_full_damage = 1;
+        a->wl_ndamage = 0;
+        return;
+    }
+    a->wl_damage[a->wl_ndamage].x = x;
+    a->wl_damage[a->wl_ndamage].y = y;
+    a->wl_damage[a->wl_ndamage].w = w;
+    a->wl_damage[a->wl_ndamage].h = h;
+    a->wl_ndamage++;
+}
+
+static int wayland_free_buffer(App *a) {
+    for (int i = 0; i < 2; i++)
+        if (a->wl_buffers[i] && !a->wl_busy[i])
+            return i;
+    return -1;
+}
+
+static void wayland_commit(App *a) {
+    if (!a->wl_surface) return;
+    int idx = wayland_free_buffer(a);
+    if (idx < 0) return;   /* the caller will retry after release */
+
+    uint32_t *dst = a->wl_maps[idx];
+    int dst_stride = a->wl_stride / 4;
+
+    if (a->wl_full_damage) {
+        for (int y = 0; y < a->height; y++)
+            memcpy(dst + (size_t)y * dst_stride,
+                   a->pix + (size_t)y * a->pstride,
+                   (size_t)a->width * 4);
+    } else {
+        for (int i = 0; i < a->wl_ndamage; i++) {
+            int x = a->wl_damage[i].x;
+            int y = a->wl_damage[i].y;
+            int w = a->wl_damage[i].w;
+            int h = a->wl_damage[i].h;
+            if (x < 0) { w += x; x = 0; }
+            if (y < 0) { h += y; y = 0; }
+            if (x + w > a->width) w = a->width - x;
+            if (y + h > a->height) h = a->height - y;
+            if (w <= 0 || h <= 0) continue;
+            for (int row = 0; row < h; row++)
+                memcpy(dst + (size_t)(y + row) * dst_stride + x,
+                       a->pix + (size_t)(y + row) * a->pstride + x,
+                       (size_t)w * 4);
+        }
+    }
+
+    if (a->wl_full_damage) {
+        wl_surface_damage(a->wl_surface, 0, 0, a->width, a->height);
+    } else {
+        for (int i = 0; i < a->wl_ndamage; i++) {
+            wl_surface_damage(a->wl_surface,
+                              a->wl_damage[i].x, a->wl_damage[i].y,
+                              a->wl_damage[i].w, a->wl_damage[i].h);
+        }
+    }
+
+    wl_surface_attach(a->wl_surface, a->wl_buffers[idx], 0, 0);
+    wl_surface_commit(a->wl_surface);
+    a->wl_busy[idx] = 1;
+    a->wl_full_damage = 0;
+    a->wl_ndamage = 0;
+    wl_display_flush(a->wl_dpy);
+}
+
+static int wayland_make_buffer(App *a, int idx) {
+    int stride = a->wl_stride;
+    size_t size = a->wl_size;
+    char name[64];
+    snprintf(name, sizeof(name), "/letterglitch-%ld-%d",
+             (long)getpid(), idx);
+
+    int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return 0;
+    shm_unlink(name);
+
+    if (ftruncate(fd, (off_t)size) < 0) {
+        close(fd);
+        return 0;
+    }
+
+    void *data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (data == MAP_FAILED) {
+        close(fd);
+        return 0;
+    }
+
+    struct wl_shm_pool *pool =
+        wl_shm_create_pool(a->wl_shm, fd, (int32_t)size);
+    if (!pool) {
+        munmap(data, size);
+        close(fd);
+        return 0;
+    }
+
+    a->wl_maps[idx] = data;
+    a->wl_buffers[idx] = wl_shm_pool_create_buffer(
+        pool, 0, a->width, a->height, stride, WL_SHM_FORMAT_XRGB8888);
+    wl_shm_pool_destroy(pool);
+    close(fd);
+
+    if (!a->wl_buffers[idx]) {
+        munmap(data, size);
+        a->wl_maps[idx] = NULL;
+        return 0;
+    }
+
+    a->wl_busy[idx] = 0;
+    wl_buffer_add_listener(a->wl_buffers[idx], &wl_buffer_listener, a);
+    return 1;
+}
+
+static void wayland_release_buffer(App *a, int wait) {
+    if (a->wl_dpy) {
+        int guard = 0;
+        while (wait && (a->wl_busy[0] || a->wl_busy[1]) &&
+               a->wl_dpy && guard++ < 20) {
+            struct pollfd pfd;
+            pfd.fd = wl_display_get_fd(a->wl_dpy);
+            pfd.events = POLLIN;
+            pfd.revents = 0;
+            if (poll(&pfd, 1, 50) > 0 && (pfd.revents & POLLIN)) {
+                if (wl_display_dispatch(a->wl_dpy) < 0) break;
+            }
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (a->wl_buffers[i]) {
+            wl_buffer_destroy(a->wl_buffers[i]);
+            a->wl_buffers[i] = NULL;
+        }
+        if (a->wl_maps[i]) {
+            munmap(a->wl_maps[i], a->wl_size);
+            a->wl_maps[i] = NULL;
+        }
+        a->wl_busy[i] = 0;
+    }
+    a->wl_size = 0;
+    if (a->surface) {
+        cairo_surface_destroy(a->surface);
+        a->surface = NULL;
+    }
+    a->pix = NULL;
+}
+
+static void wayland_setup_buffer(App *a) {
+    if (!a->wl_shm || a->width < 1 || a->height < 1) return;
+
+    a->wl_stride = a->width * 4;
+    a->wl_size = (size_t)a->wl_stride * (size_t)a->height;
+
+    a->surface = cairo_image_surface_create(
+        CAIRO_FORMAT_RGB24, a->width, a->height);
+    a->pix = (uint32_t *)cairo_image_surface_get_data(a->surface);
+    a->pstride = cairo_image_surface_get_stride(a->surface) / 4;
+
+    if (!a->pix || !wayland_make_buffer(a, 0) || !wayland_make_buffer(a, 1)) {
+        fprintf(stderr, "letterglitch: cannot create Wayland buffers\n");
+        wayland_release_buffer(a, 1);
+        return;
+    }
+
+    a->wl_full_damage = 1;
+    a->wl_ndamage = 0;
+}
+
+static void wayland_cleanup(App *a) {
+    wayland_release_buffer(a, 0);
+
+    if (a->wl_keyboard) { wl_keyboard_destroy(a->wl_keyboard); a->wl_keyboard = NULL; }
+    if (a->wl_seat) { wl_seat_destroy(a->wl_seat); a->wl_seat = NULL; }
+    if (a->layer_surface) {
+        zwlr_layer_surface_v1_destroy(a->layer_surface);
+        a->layer_surface = NULL;
+    }
+    if (a->xdg_toplevel) { xdg_toplevel_destroy(a->xdg_toplevel); a->xdg_toplevel = NULL; }
+    if (a->xdg_surface) { xdg_surface_destroy(a->xdg_surface); a->xdg_surface = NULL; }
+    if (a->wl_surface) { wl_surface_destroy(a->wl_surface); a->wl_surface = NULL; }
+    if (a->layer_shell) { zwlr_layer_shell_v1_destroy(a->layer_shell); a->layer_shell = NULL; }
+    if (a->xdg_wm_base) { xdg_wm_base_destroy(a->xdg_wm_base); a->xdg_wm_base = NULL; }
+    if (a->wl_shm) { wl_shm_destroy(a->wl_shm); a->wl_shm = NULL; }
+    if (a->wl_compositor) { wl_compositor_destroy(a->wl_compositor); a->wl_compositor = NULL; }
+    if (a->wl_output) { wl_output_destroy(a->wl_output); a->wl_output = NULL; }
+    if (a->wl_registry) { wl_registry_destroy(a->wl_registry); a->wl_registry = NULL; }
+    if (a->wl_dpy) {
+        wl_display_flush(a->wl_dpy);
+        wl_display_disconnect(a->wl_dpy);
+        a->wl_dpy = NULL;
+    }
+}
+
+static int wayland_init(App *a) {
+    a->wl_dpy = wl_display_connect(NULL);
+    if (!a->wl_dpy) {
+        fprintf(stderr, "letterglitch: cannot connect to a Wayland compositor\n");
+        return 0;
+    }
+
+    a->wl_registry = wl_display_get_registry(a->wl_dpy);
+    wl_registry_add_listener(a->wl_registry, &wl_registry_listener, a);
+    if (wl_display_roundtrip(a->wl_dpy) < 0) {
+        fprintf(stderr, "letterglitch: Wayland registry failed\n");
+        return 0;
+    }
+
+    if (a->wl_output_name && !a->wl_output) {
+        a->wl_output = wl_registry_bind(
+            a->wl_registry, a->wl_output_name,
+            &wl_output_interface, a->wl_output_ver);
+        if (a->wl_output)
+            wl_output_add_listener(a->wl_output, &wl_output_listener, a);
+    }
+    if (a->wl_seat_name && !a->wl_seat) {
+        a->wl_seat = wl_registry_bind(
+            a->wl_registry, a->wl_seat_name,
+            &wl_seat_interface, a->wl_seat_ver);
+        if (a->wl_seat)
+            wl_seat_add_listener(a->wl_seat, &wl_seat_listener, a);
+    }
+    if (wl_display_roundtrip(a->wl_dpy) < 0) {
+        fprintf(stderr, "letterglitch: Wayland seat/output failed\n");
+        return 0;
+    }
+
+    if (!a->wl_compositor || !a->wl_shm) {
+        fprintf(stderr, "letterglitch: missing Wayland compositor/shm\n");
+        return 0;
+    }
+
+    if (a->backend == BACKEND_WAYLAND_LAYER && !a->layer_shell) {
+        if (a->want_wayland == 2) {
+            fprintf(stderr, "letterglitch: wlr-layer-shell not available\n");
+            return 0;
+        }
+        fprintf(stderr, "letterglitch: wlr-layer-shell not available; "
+                        "using fullscreen Wayland window\n");
+        a->backend = BACKEND_WAYLAND_XDG;
+    }
+
+    if (a->backend == BACKEND_WAYLAND_XDG && !a->xdg_wm_base) {
+        fprintf(stderr, "letterglitch: xdg-shell not available\n");
+        return 0;
+    }
+
+    a->wl_surface = wl_compositor_create_surface(a->wl_compositor);
+    if (!a->wl_surface) {
+        fprintf(stderr, "letterglitch: cannot create Wayland surface\n");
+        return 0;
+    }
+
+    if (a->backend == BACKEND_WAYLAND_LAYER) {
+        struct wl_region *region =
+            wl_compositor_create_region(a->wl_compositor);
+        if (region) {
+            wl_surface_set_input_region(a->wl_surface, region);
+            wl_region_destroy(region);
+        }
+
+        a->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
+            a->layer_shell, a->wl_surface, a->wl_output,
+            ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "letterglitch");
+        if (!a->layer_surface) {
+            fprintf(stderr, "letterglitch: cannot create layer surface\n");
+            return 0;
+        }
+        zwlr_layer_surface_v1_add_listener(
+            a->layer_surface, &layer_surface_listener, a);
+        zwlr_layer_surface_v1_set_anchor(
+            a->layer_surface,
+            ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+            ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+            ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
+            ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+        zwlr_layer_surface_v1_set_exclusive_zone(a->layer_surface, -1);
+        zwlr_layer_surface_v1_set_keyboard_interactivity(
+            a->layer_surface,
+            ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+        zwlr_layer_surface_v1_set_size(a->layer_surface, 0, 0);
+    } else {
+        xdg_wm_base_add_listener(a->xdg_wm_base, &xdg_wm_base_listener, a);
+        a->xdg_surface = xdg_wm_base_get_xdg_surface(
+            a->xdg_wm_base, a->wl_surface);
+        if (!a->xdg_surface) {
+            fprintf(stderr, "letterglitch: cannot create xdg surface\n");
+            return 0;
+        }
+        xdg_surface_add_listener(a->xdg_surface, &xdg_surface_listener, a);
+        a->xdg_toplevel = xdg_surface_get_toplevel(a->xdg_surface);
+        if (!a->xdg_toplevel) {
+            fprintf(stderr, "letterglitch: cannot create xdg toplevel\n");
+            return 0;
+        }
+        xdg_toplevel_add_listener(a->xdg_toplevel, &xdg_toplevel_listener, a);
+        xdg_toplevel_set_title(a->xdg_toplevel, "letterglitch");
+        xdg_toplevel_set_app_id(a->xdg_toplevel, "letterglitch");
+        xdg_toplevel_set_fullscreen(a->xdg_toplevel, NULL);
+    }
+
+    wl_surface_commit(a->wl_surface);
+    while (!a->wl_configured && !g_quit) {
+        if (wl_display_dispatch(a->wl_dpy) < 0) {
+            fprintf(stderr, "letterglitch: Wayland configure failed\n");
+            return 0;
+        }
+    }
+    if (!a->wl_configured) return 0;
+
+    if (a->wl_need_resize) {
+        a->wl_need_resize = 0;
+        resize(a, a->width, a->height);
+    } else if (!a->pix) {
+        resize(a, a->width, a->height);
+    }
+
+    if (!a->pix) {
+        fprintf(stderr, "letterglitch: cannot allocate Wayland framebuffer\n");
+        return 0;
+    }
+    return 1;
+}
+
+static int run_wayland(App *a) {
+    if (!wayland_init(a))
+        return 1;
+
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+    signal(SIGHUP, on_signal);
+
+    a->running = 1;
+    a->dirty = 1;
+    a->start_time = now_sec();
+    a->next_glitch = a->start_time + a->speed_ms / 1000.0;
+
+    if (a->verbose) {
+        fprintf(stderr,
+                "letterglitch: Wayland %dx%d, %dx%d cells (%d x %d), "
+                "font %.0fpx, glow %.2f\n",
+                a->width, a->height, a->cw, a->ch, a->cols, a->rows,
+                a->font_size, a->glow);
+    }
+
+    render_full(a);
+
+    double next_frame = now_sec();
+    while (a->running && !g_quit) {
+        if (wl_display_dispatch_pending(a->wl_dpy) < 0) break;
+        wl_display_flush(a->wl_dpy);
+
+        if (a->wl_need_resize) {
+            a->wl_need_resize = 0;
+            resize(a, a->width, a->height);
+            a->dirty = 1;
+        }
+
+        double t = now_sec();
+        if (a->duration > 0.0 && t - a->start_time >= a->duration)
+            break;
+
+        if (wayland_free_buffer(a) >= 0 && t >= next_frame) {
+            double interval = a->speed_ms / 1000.0;
+            for (int i = 0; i < 8 && t >= a->next_glitch - 0.002; i++) {
+                do_glitch(a);
+                a->next_glitch += interval;
+            }
+            if (a->next_glitch < t) a->next_glitch = t + interval;
+
+            int animating = update_colors(a);
+            if (animating || a->pending_dirty > 0) a->glow_stale = 1;
+
+            if (a->dirty ||
+                (a->under && ++a->glow_age >= GLOW_EVERY && a->glow_stale)) {
+                render_full(a);
+                a->frames++;
+            } else if (a->pending_dirty > 0) {
+                if (draw_dirty_cells(a) > 0) {
+                    present_dirty(a);
+                    a->frames++;
+                }
+            }
+
+            next_frame += 1.0 / a->fps;
+            if (next_frame < t) next_frame = t + 1.0 / a->fps;
+
+            if (a->verbose) {
+                double lnow = now_sec();
+                if (lnow - a->last_log >= 1.0) {
+                    fprintf(stderr, "letterglitch: %.1f fps (wayland)\n",
+                            (double)a->frames / (lnow - a->last_log));
+                    a->frames = 0;
+                    a->last_log = lnow;
+                }
+            }
+        }
+
+        double dt = next_frame - now_sec();
+        int timeout;
+        if (wayland_free_buffer(a) < 0) {
+            timeout = 50; /* wait for buffer release */
+        } else if (dt <= 0.0) {
+            timeout = 0;
+        } else {
+            timeout = (int)(dt * 1000.0);
+            if (timeout > 250) timeout = 250;
+        }
+
+        struct pollfd pfd;
+        pfd.fd = wl_display_get_fd(a->wl_dpy);
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, timeout);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pfd.revents & POLLIN) {
+            if (wl_display_dispatch(a->wl_dpy) < 0) break;
+        }
+        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+    }
+
+    return 0;
+}
+#else
+static void wayland_add_damage(App *a, int x, int y, int w, int h) {
+    (void)a; (void)x; (void)y; (void)w; (void)h;
+}
+static void wayland_commit(App *a) { (void)a; }
+static void wayland_setup_buffer(App *a) { (void)a; }
+static void wayland_release_buffer(App *a, int wait) { (void)a; (void)wait; }
+static void wayland_cleanup(App *a) { (void)a; }
+static int run_wayland(App *a) {
+    (void)a;
+    fprintf(stderr, "letterglitch: Wayland support not compiled in\n");
+    return 1;
+}
+#endif
 
 int main(int argc, char **argv) {
     App a;
@@ -1298,6 +2094,19 @@ int main(int argc, char **argv) {
             /* optional size argument, e.g. "-preview 960x540" */
             if (val && strchr(val, 'x') && parse_size(val, &size_w, &size_h))
                 i++;
+        } else if (!strcmp(arg, "-wayland")) {
+            a.want_wayland = 1;
+            a.backend = BACKEND_WAYLAND_LAYER;
+        } else if (!strcmp(arg, "-wayland-layer")) {
+            a.want_wayland = 2;
+            a.backend = BACKEND_WAYLAND_LAYER;
+        } else if (!strcmp(arg, "-wayland-fullscreen") ||
+                   !strcmp(arg, "-wayland-xdg")) {
+            a.want_wayland = 3;
+            a.backend = BACKEND_WAYLAND_XDG;
+        } else if (!strcmp(arg, "-x11")) {
+            a.want_wayland = 0;
+            a.backend = BACKEND_X11;
         } else if (!strcmp(arg, "-root")) {
             a.root_mode = 1;
         } else if (!strcmp(arg, "-window") || !strcmp(arg, "-window-id")) {
@@ -1339,6 +2148,12 @@ int main(int argc, char **argv) {
                             "(use -help)\n", arg);
         }
 #undef NEEDVAL
+    }
+
+    if (a.backend != BACKEND_X11 &&
+        (a.preview || a.root_mode || a.window_id != None)) {
+        fprintf(stderr, "letterglitch: -preview, -root and -window are X11-only\n");
+        return 1;
     }
 
     (void)size_w;
@@ -1388,6 +2203,13 @@ int main(int argc, char **argv) {
             return 1;
         }
         return 0;
+    }
+
+    /* ---------------- Wayland mode ---------------- */
+    if (a.backend != BACKEND_X11) {
+        int rc = run_wayland(&a);
+        cleanup(&a);
+        return rc;
     }
 
     /* ---------------- X11 mode ---------------- */

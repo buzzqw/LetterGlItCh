@@ -2,6 +2,8 @@
 /letterglitch
 /build/
 /dist/
+/protocols/*-client-protocol.h
+/protocols/*-protocol.c
 *.o
 *.deb
 *.rpm

@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 
 Name:           letterglitch
-Version:        1.3.2
+Version:        1.4.0
 Release:        1
-Summary:        Neon letter-glitch screensaver for X11
+Summary:        Neon letter-glitch screensaver for X11 and Wayland
 License:        MIT
 URL:            https://github.com/buzzqw/LetterGlItCh
 Source0:        %{name}-%{version}.tar.gz
@@ -14,15 +14,19 @@ BuildRequires:  pkgconfig
 BuildRequires:  cairo-devel
 BuildRequires:  libX11-devel
 BuildRequires:  libXext-devel
+BuildRequires:  wayland-devel
 
 Requires:       cairo
 Requires:       libX11
 Requires:       libXext
+Requires:       wayland
 
 %description
-LetterGlItCh is a bright neon letter-glitch screensaver for X11, inspired
-by the LetterGlitch effect of tpoe.dev. It works with xscreensaver and
-xfce4-screensaver and can be configured from xscreensaver-settings.
+LetterGlItCh is a bright neon letter-glitch screensaver for X11 and
+Wayland, inspired by the LetterGlitch effect of tpoe.dev. It works with
+xscreensaver and xfce4-screensaver on X11 and has a native Wayland backend
+(wlr-layer-shell or xdg-shell). The xscreensaver settings panel exposes
+glow, brightness, speed, colors and more.
 
 %prep
 %setup -q
@@ -57,6 +61,9 @@ sed 's|@BIN@|%{_libexecdir}/xscreensaver/letterglitch|g' \
 %doc README.md LICENSE preview.png
 
 %changelog
+* Wed Dec 09 2026 buzzqw <azanzani@gmail.com> - 1.4.0-1
+- Add a native Wayland backend: wlr-layer-shell overlay and xdg-shell fullscreen.
+
 * Wed Dec 09 2026 buzzqw <azanzani@gmail.com> - 1.3.2-1
 - Translate README, installer messages, settings labels and CLI help to English.
 

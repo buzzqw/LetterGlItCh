@@ -1,4 +1,4 @@
-.TH LETTERGLITCH 6 "December 2026" "LetterGlItCh 1.3.2" "Games Manual"
+.TH LETTERGLITCH 6 "December 2026" "LetterGlItCh 1.4.0" "Games Manual"
 .SH NAME
 letterglitch \- bright neon letter-glitch screensaver for X11
 .SH SYNOPSIS
@@ -16,6 +16,10 @@ or
 .BR xfce4-screensaver
 hack, draw on the root window, create a normal preview window, or save a
 single frame to a PNG file.
+.PP
+It also has a native Wayland backend: an overlay via wlr-layer-shell for
+wlroots compositors, or a fullscreen xdg-shell window that works on any
+compositor.
 .PP
 When started by xscreensaver, the program draws into the window specified by
 the
@@ -105,6 +109,21 @@ Draw into the given X window.
 .BI \-snapshot \ file.png
 Save one frame as a PNG image and exit.
 .TP
+.B \-wayland
+Use the native Wayland backend: layer-shell if available, otherwise
+fullscreen.
+.TP
+.B \-wayland-layer
+Create a fullscreen overlay with wlr-layer-shell (Sway, Hyprland, Wayfire and
+other wlroots compositors).
+.TP
+.B \-wayland-fullscreen
+Create a fullscreen xdg-shell window (works on any Wayland compositor,
+including GNOME and KDE Plasma).
+.TP
+.B \-x11
+Force the X11 backend.
+.TP
 .B \-help
 Show help.
 .TP
@@ -114,6 +133,12 @@ Show the version.
 .TP
 .B DISPLAY
 The X display to use.
+.TP
+.B WAYLAND_DISPLAY
+The Wayland compositor socket to use when a Wayland mode is selected.
+.TP
+.B XDG_RUNTIME_DIR
+Directory that contains the Wayland compositor socket.
 .TP
 .B XSCREENSAVER_WINDOW
 The window ID provided by xscreensaver.  When set, the program draws into
@@ -133,6 +158,8 @@ Configuration dialog used by
 letterglitch -preview 1280x720
 letterglitch -glow 0.35 -fontsize 36
 letterglitch -snapshot wallpaper.png -size 1920x1080
+letterglitch -wayland-layer
+letterglitch -wayland-fullscreen
 .fi
 .SH SEE ALSO
 .BR xscreensaver (1),
