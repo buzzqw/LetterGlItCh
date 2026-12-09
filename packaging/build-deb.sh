@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Costruisce il pacchetto Debian/Ubuntu in dist/.
-# Richiede: build-essential, pkg-config, libcairo2-dev, libx11-dev,
+# Build the Debian/Ubuntu package in dist/.
+# Requires: build-essential, pkg-config, libcairo2-dev, libx11-dev,
 #           libxext-dev, dpkg-dev.
 #
 set -euo pipefail
@@ -10,10 +10,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 version=$(awk -F'"' '/^#define VERSION/ { print $2; exit }' letterglitch.c)
-[ -n "$version" ] || { echo "versione non trovata in letterglitch.c" >&2; exit 1; }
+[ -n "$version" ] || { echo "version not found in letterglitch.c" >&2; exit 1; }
 
 command -v dpkg-deb >/dev/null 2>&1 || {
-    echo "errore: dpkg-deb non trovato (installa dpkg-dev)" >&2
+    echo "error: dpkg-deb not found (install dpkg-dev)" >&2
     exit 1
 }
 
@@ -77,4 +77,4 @@ EOF
 mkdir -p dist
 out="dist/${pkg}_${version}_${arch}.deb"
 dpkg-deb --build --root-owner-group "$stage" "$out"
-echo "Creato $out"
+echo "Created $out"

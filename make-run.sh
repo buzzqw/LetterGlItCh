@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Ricostruisce il pacchetto autoestraente letterglitch-<versione>.run.
+# Rebuild the self-extracting letterglitch-<version>.run package.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 ver=$(awk -F'"' '/^#define VERSION/ { print $2; exit }' letterglitch.c)
-[ -n "$ver" ] || { echo "versione non trovata in letterglitch.c" >&2; exit 1; }
+[ -n "$ver" ] || { echo "version not found in letterglitch.c" >&2; exit 1; }
 
 outdir="${OUTDIR:-dist}"
 mkdir -p "$outdir"
@@ -19,7 +19,7 @@ tar -czf "$tmp/archive.tar.gz" \
 
 cat > "$out" <<'HEADER'
 #!/usr/bin/env bash
-# Installer autoestraente di letterglitch. Opzioni: --help
+# letterglitch self-extracting installer. Options: --help
 set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -32,4 +32,4 @@ HEADER
 
 cat "$tmp/archive.tar.gz" >> "$out"
 chmod +x "$out"
-echo "Creato $out"
+echo "Created $out"

@@ -1,42 +1,42 @@
 #!/usr/bin/env bash
 #
-# Installa o rimuove letterglitch.
+# Install or remove letterglitch.
 #
-#   Senza opzioni rileva i salvaschermo presenti e installa per tutti quelli
-#   supportati:
-#     - xscreensaver      -> ~/.local/bin + voce in ~/.xscreensaver
-#     - xfce4-screensaver -> directory di sistema (sudo) + voce nel menu
+#   With no options it detects the available screensavers and installs for
+#   every supported one:
+#     - xscreensaver      -> ~/.local/bin + entry in ~/.xscreensaver
+#     - xfce4-screensaver -> system directory (sudo) + menu entry
 #
-#   xfce4-screensaver (4.20+) accetta solo hack contenuti in directory di
-#   sistema (es. /usr/lib/xscreensaver): per questo serve sudo. Con
-#   xscreensaver basta ~/.local/bin e la voce in ~/.xscreensaver.
+#   xfce4-screensaver (4.20+) only accepts hacks in system directories
+#   (e.g. /usr/lib/xscreensaver): this is why sudo is required.  For
+#   xscreensaver, ~/.local/bin plus the ~/.xscreensaver entry is enough.
 #
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 usage() {
-    echo "uso: [--auto|--system|--xscreensaver|--user|--uninstall|--help]"
-    echo "  --auto         rileva i salvaschermo e installa per tutti (default)"
-    echo "  --system       installa per xfce4-screensaver (usa sudo)"
-    echo "  --xscreensaver installa per xscreensaver"
-    echo "  --user         installa solo in ~/.local/bin"
-    echo "  --uninstall    rimuove tutto (usa sudo se serve)"
+    echo "usage: [--auto|--system|--xscreensaver|--user|--uninstall|--help]"
+    echo "  --auto         detect screensavers and install for all of them (default)"
+    echo "  --system       install for xfce4-screensaver (uses sudo)"
+    echo "  --xscreensaver install for xscreensaver"
+    echo "  --user         install only to ~/.local/bin"
+    echo "  --uninstall    remove everything (uses sudo if needed)"
 }
 
 MODE="${1:-}"
 case "$MODE" in
     --auto|--system|--xscreensaver|--user|--uninstall|"") ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "opzione sconosciuta: $MODE" >&2; usage >&2; exit 1 ;;
+    *) echo "unknown option: $MODE" >&2; usage >&2; exit 1 ;;
 esac
 
 if [ "$(id -u)" -eq 0 ]; then
-    echo "errore: esegui senza sudo; la password viene chiesta quando serve." >&2
+    echo "error: run without sudo; the password is requested when needed." >&2
     exit 1
 fi
 
-# SYS_DIR, SUDO e XSCREENSAVER_CONFIG si possono ridefinire (utile per le prove).
+# SYS_DIR, SUDO and XSCREENSAVER_CONFIG can be overridden (useful for tests).
 if [ -z "${SYS_DIR:-}" ]; then
     if [ -d /usr/libexec/xscreensaver ]; then
         SYS_DIR=/usr/libexec/xscreensaver
@@ -62,7 +62,7 @@ XS_XML="$XS_HACK_DIR/letterglitch.xml"
 USER_MAN="$HOME/.local/share/man/man6/letterglitch.6.gz"
 SYS_MAN="/usr/share/man/man6/letterglitch.6.gz"
 
-# ---------------------------------------------------------------- rilevamento
+# ---------------------------------------------------------------- detection
 
 xscreensaver_present() {
     command -v xscreensaver >/dev/null 2>&1 ||
@@ -77,20 +77,20 @@ xfce4_screensaver_present() {
     pgrep -f '[x]fce4-screensaver' >/dev/null 2>&1
 }
 
-# ------------------------------------------------------- configurazione xss
+# ------------------------------------------------------- xscreensaver setup
 
-# Aggiunge o aggiorna la voce di letterglitch nella sezione programs: di
-# ~/.xscreensaver. Se la voce esiste, aggiorna solo il percorso del binario:
-# le eventuali opzioni aggiunte a mano restano.
+# Add or update the letterglitch entry in the programs: section of
+# ~/.xscreensaver.  If the entry already exists, only the binary path is
+# updated: any manually added options are preserved.
 xscreensaver_add() {
     bin="$1"
     cfg="$XS_CONFIG"
 
     if [ ! -f "$cfg" ]; then
-        printf '# XScreenSaver Preferences File\n# Creato da letterglitch\nprograms: \\\n  %s \\n\\\n\n' "$bin" > "$cfg"
-        echo "Creato $cfg con la voce letterglitch."
-        echo "Nota: il file contiene solo letterglitch; usa xscreensaver-settings"
-        echo "      per aggiungere anche gli altri salvaschermo."
+        printf '# XScreenSaver Preferences File\n# Created by letterglitch\nprograms: \\\n  %s \\n\\\n\n' "$bin" > "$cfg"
+        echo "Created $cfg with the letterglitch entry."
+        echo "Note: the file contains only letterglitch; use xscreensaver-settings"
+        echo "      to add the other screensavers."
         return 0
     fi
 
@@ -155,7 +155,7 @@ xscreensaver_add() {
     rm -f "$tmp"
 }
 
-# Rimuove la voce di letterglitch da ~/.xscreensaver.
+# Remove the letterglitch entry from ~/.xscreensaver.
 xscreensaver_remove() {
     cfg="$XS_CONFIG"
     [ -f "$cfg" ] || return 0
@@ -181,8 +181,8 @@ xscreensaver_remove() {
                 print blk[i]
                 last = blk[i]
             }
-            # Se la ultima riga superstite termina con un backslash, chiude
-            # il resource con una riga vuota per non inglobare le righe dopo.
+            # If the last remaining line is a continuation, close the
+            # resource with an empty line so it does not swallow what follows.
             if (last ~ /\\$/) print ""
         }
         BEGIN { inprog = 0; n = 0 }
@@ -203,10 +203,10 @@ xscreensaver_remove() {
     rm -f "$tmp"
 }
 
-# Il pulsante "Documentazione" di xscreensaver-settings usa la risorsa X
-# manualCommand.  Su molti sistemi il default xdg-open apre il browser su
-# "man:..." e mostra un errore: se l'utente non ha già una preferenza,
-# impostiamo un terminale in ~/.Xresources e la carichiamo subito con xrdb.
+# The Documentation button in xscreensaver-settings uses the manualCommand X
+# resource.  On many systems the default xdg-open sends man: URIs to a browser
+# and fails: if the user has no preference yet, configure a terminal in
+# ~/.Xresources and load it immediately with xrdb.
 xscreensaver_add_manual_command() {
     xres="${XRESOURCES_FILE:-$HOME/.Xresources}"
 
@@ -223,13 +223,13 @@ xscreensaver_add_manual_command() {
     elif command -v x-terminal-emulator >/dev/null 2>&1; then
         cmd="x-terminal-emulator -e man %s"
     else
-        echo "avviso: nessun terminale trovato per il pulsante Documentazione." >&2
+        echo "warning: no terminal found for the Documentation button." >&2
         return 0
     fi
 
     {
         [ -s "$xres" ] && echo
-        echo "! Apre le pagine man di xscreensaver in un terminale (pulsante Documentazione)."
+        echo "! Open xscreensaver man pages in a terminal (Documentation button)."
         printf '*manualCommand: %s\n' "$cmd"
     } >> "$xres"
 
@@ -238,25 +238,25 @@ xscreensaver_add_manual_command() {
     fi
 }
 
-# Installa l'XML che xscreensaver-settings usa per mostrare i parametri.
-# Il percorso e' compilato dentro xscreensaver-settings, quindi serve sudo.
+# Install the XML that xscreensaver-settings uses to show the parameters.
+# The path is compiled into xscreensaver-settings, so sudo is required.
 xscreensaver_install_xml() {
     xml="$(pwd)/letterglitch.xml"
     [ -f "$xml" ] || return 1
 
-    echo "Installo $XS_XML..."
+    echo "Installing $XS_XML..."
     if $SUDO install -d "$XS_HACK_DIR" &&
        $SUDO install -m 644 "$xml" "$XS_XML"; then
         return 0
     fi
 
-    echo "avviso: impossibile installare $XS_XML." >&2
-    echo "        Il salvaschermo funziona, ma i parametri non compariranno" >&2
-    echo "        in xscreensaver-settings." >&2
+    echo "warning: cannot install $XS_XML." >&2
+    echo "         The screensaver works, but the parameters will not appear" >&2
+    echo "         in xscreensaver-settings." >&2
     return 1
 }
 
-# ---------------------------------------------------------------- rimozione
+# ---------------------------------------------------------------- removal
 
 if [ "$MODE" = "--uninstall" ]; then
     rm -f "$USER_BIN" "$DESKTOP" "$USER_MAN"
@@ -266,19 +266,19 @@ if [ "$MODE" = "--uninstall" ]; then
     fi
     if [ -e "$XS_XML" ]; then
         $SUDO rm -f "$XS_XML" || {
-            echo "avviso: impossibile rimuovere $XS_XML." >&2
+            echo "warning: cannot remove $XS_XML." >&2
         }
     fi
     if [ -e "$SYS_MAN" ]; then
         $SUDO rm -f "$SYS_MAN" || {
-            echo "avviso: impossibile rimuovere $SYS_MAN." >&2
+            echo "warning: cannot remove $SYS_MAN." >&2
         }
     fi
-    echo "Rimosso."
+    echo "Removed."
     exit 0
 fi
 
-# --------------------------------------------------------------- dipendenze
+# --------------------------------------------------------------- dependencies
 
 missing=""
 for cmd in cc make pkg-config; do
@@ -290,7 +290,7 @@ if [ -z "$missing" ]; then
     done
 fi
 if [ -n "$missing" ]; then
-    echo "errore: mancano:$missing" >&2
+    echo "error: missing:$missing" >&2
     echo "  Debian/Ubuntu: sudo apt install build-essential pkg-config libcairo2-dev libx11-dev libxext-dev" >&2
     echo "  Arch:          sudo pacman -S base-devel cairo libx11 libxext" >&2
     echo "  Fedora:        sudo dnf install gcc make pkgconf cairo-devel libX11-devel libXext-devel" >&2
@@ -299,7 +299,7 @@ fi
 
 make letterglitch
 
-# --------------------------------------------------------------- selezione
+# --------------------------------------------------------------- selection
 
 want_xfce=0
 want_xs=0
@@ -309,23 +309,23 @@ if [ -z "$MODE" ] || [ "$MODE" = "--auto" ]; then
     if xscreensaver_present; then want_xs=1; fi
 
     if [ "$want_xfce" -eq 1 ] || [ "$want_xs" -eq 1 ]; then
-        echo "Salvaschermo rilevati:"
+        echo "Detected screensavers:"
         if [ "$want_xfce" -eq 1 ]; then echo "  - xfce4-screensaver"; fi
         if [ "$want_xs" -eq 1 ]; then echo "  - xscreensaver"; fi
         echo
     else
-        printf 'Nessun salvaschermo supportato rilevato.\n'
-        printf 'Come vuoi installarlo?\n'
+        printf 'No supported screensaver detected.\n'
+        printf 'How do you want to install it?\n'
         printf '  1) xscreensaver      -> %s\n' "$USER_BIN"
-        printf '  2) xfce4-screensaver -> %s (richiede sudo)\n' "$SYS_BIN"
-        printf '  3) solo utente       -> %s\n\n' "$USER_BIN"
+        printf '  2) xfce4-screensaver -> %s (requires sudo)\n' "$SYS_BIN"
+        printf '  3) user only         -> %s\n\n' "$USER_BIN"
         choice=""
-        read -r -p "Scelta [1/2/3] (invio = 3): " choice || true
+        read -r -p "Choice [1/2/3] (enter = 3): " choice || true
         case "${choice:-3}" in
             1) want_xs=1 ;;
             2) want_xfce=1 ;;
             3) ;;
-            *) echo "Scelta non valida." >&2; exit 1 ;;
+            *) echo "Invalid choice." >&2; exit 1 ;;
         esac
     fi
 elif [ "$MODE" = "--system" ]; then
@@ -334,20 +334,20 @@ elif [ "$MODE" = "--xscreensaver" ]; then
     want_xs=1
 fi
 
-# --------------------------------------------------------------- installa
+# --------------------------------------------------------------- install
 
 install -d "$HOME/.local/bin"
 install -m 755 letterglitch "$USER_BIN"
 
-# La pagina man alimenta il pulsante "Documentazione" di xscreensaver-settings.
+# The man page powers the Documentation button in xscreensaver-settings.
 if [ -f letterglitch.6 ]; then
     install -d "$HOME/.local/share/man/man6"
     gzip -c letterglitch.6 > "$USER_MAN"
     chmod 644 "$USER_MAN"
 fi
 
-# Registra subito xscreensaver: non dipende da sudo e funziona anche se
-# l'installazione di sistema per xfce4-screensaver non riesce.
+# Register xscreensaver first: this does not depend on sudo and works even if
+# the system-wide xfce4-screensaver installation fails.
 xs_settings_ok=0
 if [ "$want_xs" -eq 1 ]; then
     xscreensaver_add "$USER_BIN"
@@ -357,14 +357,14 @@ fi
 
 xfce_ok=0
 if [ "$want_xfce" -eq 1 ]; then
-    echo "Installo $SYS_BIN..."
+    echo "Installing $SYS_BIN..."
     if $SUDO install -d "$SYS_DIR" &&
        $SUDO install -m 755 letterglitch "$SYS_BIN"; then
         make install-desktop DESKTOP_BIN="$SYS_BIN"
         xfce_ok=1
     else
-        echo "avviso: installazione per xfce4-screensaver non riuscita." >&2
-        echo "        Il binario utente resta disponibile in $USER_BIN." >&2
+        echo "warning: xfce4-screensaver installation failed." >&2
+        echo "         The user binary is still available at $USER_BIN." >&2
     fi
 
     if [ "$xfce_ok" -eq 1 ] && [ -f letterglitch.6 ]; then
@@ -372,38 +372,38 @@ if [ "$want_xfce" -eq 1 ]; then
         gzip -c letterglitch.6 > "$man_tmp"
         if ! { $SUDO install -d "$(dirname "$SYS_MAN")" &&
                $SUDO install -m 644 "$man_tmp" "$SYS_MAN"; }; then
-            echo "avviso: impossibile installare $SYS_MAN." >&2
+            echo "warning: cannot install $SYS_MAN." >&2
         fi
         rm -f "$man_tmp"
     fi
 fi
 
 echo
-echo "Installato in $USER_BIN"
+echo "Installed to $USER_BIN"
 if [ "$xfce_ok" -eq 1 ]; then
-    echo "xfce4-screensaver: $SYS_BIN + voce nel menu dei salvaschermo."
+    echo "xfce4-screensaver: $SYS_BIN + screensaver menu entry."
 fi
 if [ "$want_xs" -eq 1 ]; then
-    echo "xscreensaver: voce aggiunta a $XS_CONFIG ($USER_BIN)."
+    echo "xscreensaver: entry added to $XS_CONFIG ($USER_BIN)."
     if [ "$xs_settings_ok" -eq 1 ]; then
-        echo "  parametri (glow, velocita, colori, font...) disponibili in"
+        echo "  parameters (glow, speed, colors, font...) available in"
         echo "  xscreensaver-settings -> Settings."
     else
-        echo "  nota: per i parametri in xscreensaver-settings serve copiare"
-        echo "  letterglitch.xml in $XS_HACK_DIR (sudo)."
+        echo "  note: to get the parameters in xscreensaver-settings, copy"
+        echo "  letterglitch.xml to $XS_HACK_DIR (sudo)."
     fi
 fi
 
 if [ "$xfce_ok" -eq 1 ]; then
     echo
-    echo "Riavvia la sessione (o il daemon xfce4-screensaver), poi:"
-    echo "Impostazioni -> Screensaver -> 'Glitch di lettere'."
+    echo "Restart the session (or the xfce4-screensaver daemon), then:"
+    echo "Settings -> Screensaver -> 'Letter Glitch'."
 fi
 if [ "$want_xs" -eq 1 ]; then
-    echo "xscreensaver rilegge la configurazione da solo; se serve:"
+    echo "xscreensaver reloads its configuration automatically; if needed:"
     echo "  xscreensaver-command -restart"
-    echo "Poi scegli 'letterglitch' in xscreensaver-settings."
+    echo "Then choose 'letterglitch' in xscreensaver-settings."
 fi
 if [ "$want_xfce" -eq 0 ] && [ "$want_xs" -eq 0 ]; then
-    echo "Prova: $USER_BIN -preview"
+    echo "Try: $USER_BIN -preview"
 fi

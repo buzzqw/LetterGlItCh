@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           letterglitch
-Version:        1.3.1
+Version:        1.3.2
 Release:        1
 Summary:        Neon letter-glitch screensaver for X11
 License:        MIT
@@ -57,6 +57,9 @@ sed 's|@BIN@|%{_libexecdir}/xscreensaver/letterglitch|g' \
 %doc README.md LICENSE preview.png
 
 %changelog
+* Wed Dec 09 2026 buzzqw <azanzani@gmail.com> - 1.3.2-1
+- Translate README, installer messages, settings labels and CLI help to English.
+
 * Wed Dec 09 2026 buzzqw <azanzani@gmail.com> - 1.3.1-1
 - Add the letterglitch(6) man page so the Documentation button works.
 - Configure a working manualCommand in the self-extracting installer.

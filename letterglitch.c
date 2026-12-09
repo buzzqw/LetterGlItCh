@@ -45,7 +45,7 @@
 #define DEFAULT_CHARS  "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$&*()-_+=/[]{};:<>,0123456789"
 #define DEFAULT_BG     "#101010"
 
-#define VERSION "1.3.1"
+#define VERSION "1.3.2"
 #define GLOW_EVERY 2                  /* ricalcola l'alone ogni N frame       */
 
 typedef struct {
@@ -308,47 +308,47 @@ static int utf8_encode(uint32_t cp, char *o) {
 
 static void usage(const char *argv0, FILE *out) {
     fprintf(out,
-"letterglitch %s - screensaver X11 con lettere che glitchano, colori brillanti.\n"
+"letterglitch %s - X11 screensaver with glitching letters and bright colors.\n"
 "\n"
-"Uso: %s [opzioni]\n"
+"Usage: %s [options]\n"
 "\n"
-"Modalita':\n"
-"  (nessuna)              finestra a schermo intero, cattura input, esce al primo tasto/mouse\n"
-"  -preview [WxH]         finestra di anteprima ridimensionabile (q/Esc per uscire)\n"
-"  -root                  disegna direttamente sulla root window\n"
-"  -window ID             disegna nella finestra indicata (lo fa gia' da solo\n"
+"Modes:\n"
+"  (none)                 fullscreen window, grabs input, exits on first key/mouse\n"
+"  -preview [WxH]         resizable preview window (q/Esc to quit)\n"
+"  -root                  draw directly on the root window\n"
+"  -window ID             draw into the given window (already done by\n"
 "                         xfce4-screensaver/xscreensaver via $XSCREENSAVER_WINDOW)\n"
-"  -snapshot FILE.png     salva un fotogramma in PNG ed esce (nessun display richiesto)\n"
+"  -snapshot FILE.png     save one PNG frame and exit (no display required)\n"
 "\n"
-"Aspetto:\n"
-"  -colors LISTA          palette, es. \"#07fdd7,#017e6b,#241a38\" (default: sito tpoe.dev)\n"
-"  -bg COLORE             colore di fondo (default %s)\n"
-"  -chars STRINGA         caratteri usati (default: alfabeto + simboli)\n"
-"  -font NOME             font (default \"monospace\")\n"
-"  -fontsize N            dimensione font in pixel (default 32)\n"
-"  -cellw N  -cellh N     larghezza/altezza cella in pixel (default: automatico)\n"
-"  -brightness F          moltiplicatore luminosita' (default 1.0)\n"
-"  -glow F                alone neon 0..1 (default 0 = spento; con glow usa piu' CPU)\n"
-"  -no-glow               disabilita l'alone\n"
-"  -vignette / -no-vignette  scurisce i bordi (default attivo)\n"
-"  -smooth / -no-smooth   transizioni morbide di colore (default attivo)\n"
+"Appearance:\n"
+"  -colors LIST           palette, e.g. \"#07fdd7,#017e6b,#241a38\" (default: tpoe.dev site)\n"
+"  -bg COLOR              background color (default %s)\n"
+"  -chars STRING          characters to use (default: alphabet + symbols)\n"
+"  -font NAME             font (default \"monospace\")\n"
+"  -fontsize N            font size in pixels (default 32)\n"
+"  -cellw N  -cellh N     cell width/height in pixels (default: automatic)\n"
+"  -brightness F          brightness multiplier (default 1.0)\n"
+"  -glow F                neon glow 0..1 (default 0 = off; glow uses more CPU)\n"
+"  -no-glow               disable the glow\n"
+"  -vignette / -no-vignette  darken the edges (default on)\n"
+"  -smooth / -no-smooth   smooth color transitions (default on)\n"
 "\n"
-"Animazione:\n"
-"  -speed MS              intervallo del glitch in ms (default 33)\n"
-"  -density F             frazione di celle che cambiano a ogni glitch (default 0.05)\n"
-"  -fade MS               durata della transizione di colore (default 300)\n"
-"  -fps N                 frame al secondo massimi (default 30)\n"
-"  -seed N                seme casuale\n"
-"  -duration SEC          esce dopo SEC secondi (utile per provare)\n"
+"Animation:\n"
+"  -speed MS              glitch interval in ms (default 33)\n"
+"  -density F             fraction of cells that change at each glitch (default 0.05)\n"
+"  -fade MS               color transition duration (default 300)\n"
+"  -fps N                 maximum frames per second (default 30)\n"
+"  -seed N                random seed\n"
+"  -duration SEC          exit after SEC seconds (useful for testing)\n"
 "\n"
-"Altro:\n"
-"  -display NOME          display X da usare\n"
-"  -size WxH              dimensione finestra/anteprima/snapshot\n"
-"  -verbose               messaggi di debug\n"
-"  -help                  questo aiuto\n"
-"  -version               versione\n"
+"Other:\n"
+"  -display NAME          X display to use\n"
+"  -size WxH              window/preview/snapshot size\n"
+"  -verbose               debug messages\n"
+"  -help                  this help\n"
+"  -version               version\n"
 "\n"
-"Esempio palette extra-brillante:\n"
+"Extra-bright palette example:\n"
 "  %s -colors \"#07fdd7,#00fff0,#7bffcf,#017e6b,#9b6cff\" -glow 0.6\n",
             VERSION, argv0, DEFAULT_BG, argv0);
 }
@@ -1195,7 +1195,7 @@ int main(int argc, char **argv) {
 #define NEEDVAL()                                                          \
         do {                                                               \
             if (!val) {                                                    \
-                fprintf(stderr, "letterglitch: %s richiede un valore\n",   \
+                fprintf(stderr, "letterglitch: %s requires a value\n",   \
                         arg);                                              \
                 return 1;                                                  \
             }                                                              \
@@ -1215,7 +1215,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(arg, "-bg")) {
             NEEDVAL();
             if (!parse_hex_color(val, &a.bg)) {
-                fprintf(stderr, "letterglitch: colore non valido: %s\n", val);
+                fprintf(stderr, "letterglitch: invalid color: %s\n", val);
                 return 1;
             }
             i++;
@@ -1223,7 +1223,7 @@ int main(int argc, char **argv) {
             NEEDVAL();
             a.charset = val;
             if (!*val) {
-                fprintf(stderr, "letterglitch: charset vuoto\n");
+                fprintf(stderr, "letterglitch: empty charset\n");
                 return 1;
             }
             i++;
@@ -1234,7 +1234,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(arg, "-fontsize")) {
             NEEDVAL();
             if (!parse_double(val, &a.font_size) || a.font_size < 1) {
-                fprintf(stderr, "letterglitch: fontsize non valido\n");
+                fprintf(stderr, "letterglitch: invalid font size\n");
                 return 1;
             }
             i++;
@@ -1304,7 +1304,7 @@ int main(int argc, char **argv) {
             NEEDVAL();
             a.window_id = (Window)strtoul(val, NULL, 0);
             if (!a.window_id) {
-                fprintf(stderr, "letterglitch: finestra non valida\n");
+                fprintf(stderr, "letterglitch: invalid window\n");
                 return 1;
             }
             i++;
@@ -1315,7 +1315,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(arg, "-size")) {
             NEEDVAL();
             if (!parse_size(val, &size_w, &size_h)) {
-                fprintf(stderr, "letterglitch: size non valida: %s\n", val);
+                fprintf(stderr, "letterglitch: invalid size: %s\n", val);
                 return 1;
             }
             i++;
@@ -1335,8 +1335,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(arg, "-pair")) {
             /* xscreensaver compatibility, ignored */
         } else {
-            fprintf(stderr, "letterglitch: opzione sconosciuta '%s' "
-                            "(usa -help)\n", arg);
+            fprintf(stderr, "letterglitch: unknown option '%s' "
+                            "(use -help)\n", arg);
         }
 #undef NEEDVAL
     }
@@ -1348,7 +1348,7 @@ int main(int argc, char **argv) {
     if (a.prng == 0) a.prng = 1;
 
     if (!decode_charset(&a)) {
-        fprintf(stderr, "letterglitch: charset vuoto\n");
+        fprintf(stderr, "letterglitch: empty charset\n");
         return 1;
     }
 
@@ -1369,7 +1369,7 @@ int main(int argc, char **argv) {
         cairo_surface_flush(img);
         a.pix = (uint32_t *)cairo_image_surface_get_data(img);
         if (!a.pix) {
-            fprintf(stderr, "letterglitch: dimensione immagine non valida\n");
+            fprintf(stderr, "letterglitch: invalid image size\n");
             return 1;
         }
         a.pstride = cairo_image_surface_get_stride(img) / 4;
@@ -1383,7 +1383,7 @@ int main(int argc, char **argv) {
         cleanup(&a);
 
         if (st != CAIRO_STATUS_SUCCESS) {
-            fprintf(stderr, "letterglitch: impossibile scrivere %s: %s\n",
+            fprintf(stderr, "letterglitch: cannot write %s: %s\n",
                     a.snapshot, cairo_status_to_string(st));
             return 1;
         }
@@ -1443,7 +1443,7 @@ int main(int argc, char **argv) {
 
     if (a.verbose) {
         fprintf(stderr,
-                "letterglitch: %dx%d, %dx%d celle (%d x %d), font %.0fpx, "
+                "letterglitch: %dx%d, %dx%d cells (%d x %d), font %.0fpx, "
                 "glow %.2f\n",
                 a.width, a.height, a.cw, a.ch, a.cols, a.rows,
                 a.font_size, a.glow);

@@ -7,12 +7,12 @@
   <hgroup>
    <vgroup>
     <number id="glow" type="slider" arg="--glow %"
-            _label="Bagliore neon" _low-label="Spento" _high-label="Forte"
+            _label="Neon glow" _low-label="Off" _high-label="Strong"
             low="0.0" high="1.0" default="0.0"/>
    </vgroup>
    <vgroup>
     <number id="brightness" type="slider" arg="--brightness %"
-            _label="Luminosità" _low-label="Scura" _high-label="Brillante"
+            _label="Brightness" _low-label="Dark" _high-label="Bright"
             low="0.2" high="2.0" default="1.0"/>
    </vgroup>
   </hgroup>
@@ -20,13 +20,13 @@
   <hgroup>
    <vgroup>
     <number id="speed" type="slider" arg="--speed %"
-            _label="Intervallo glitch (ms)"
-            _low-label="Veloce" _high-label="Lento"
+            _label="Glitch interval (ms)"
+            _low-label="Fast" _high-label="Slow"
             low="5" high="200" default="33"/>
    </vgroup>
    <vgroup>
     <number id="density" type="slider" arg="--density %"
-            _label="Densità glitch" _low-label="Bassa" _high-label="Alta"
+            _label="Glitch density" _low-label="Low" _high-label="High"
             low="0.005" high="0.5" default="0.05"/>
    </vgroup>
   </hgroup>
@@ -34,13 +34,13 @@
   <hgroup>
    <vgroup>
     <number id="fade" type="slider" arg="--fade %"
-            _label="Dissolvenza (ms)"
-            _low-label="Corta" _high-label="Lunga"
+            _label="Fade (ms)"
+            _low-label="Short" _high-label="Long"
             low="0" high="1500" default="300"/>
    </vgroup>
    <vgroup>
     <number id="fps" type="slider" arg="--fps %"
-            _label="Frame rate" _low-label="Basso" _high-label="Alto"
+            _label="Frame rate" _low-label="Low" _high-label="High"
             low="5" high="120" default="30"/>
    </vgroup>
   </hgroup>
@@ -48,39 +48,39 @@
   <hgroup>
    <vgroup>
     <number id="fontsize" type="spinbutton" arg="--fontsize %"
-            _label="Dimensione carattere" low="8" high="200" default="32"/>
+            _label="Font size" low="8" high="200" default="32"/>
    </vgroup>
    <vgroup>
     <number id="cellw" type="spinbutton" arg="--cellw %"
-            _label="Larghezza cella (0=auto)" low="0" high="200" default="0"/>
+            _label="Cell width (0=auto)" low="0" high="200" default="0"/>
     <number id="cellh" type="spinbutton" arg="--cellh %"
-            _label="Altezza cella (0=auto)" low="0" high="200" default="0"/>
+            _label="Cell height (0=auto)" low="0" high="200" default="0"/>
    </vgroup>
   </hgroup>
 
-  <string id="font" _label="Font (vuoto = monospace)" arg="--font %"/>
+  <string id="font" _label="Font (empty = monospace)" arg="--font %"/>
 
-  <string id="colors" _label="Palette (vuoto = #07fdd7,#017e6b,#241a38)"
+  <string id="colors" _label="Palette (empty = #07fdd7,#017e6b,#241a38)"
           arg="--colors %"/>
 
-  <string id="bg" _label="Sfondo (vuoto = #101010)" arg="--bg %"/>
+  <string id="bg" _label="Background (empty = #101010)" arg="--bg %"/>
 
-  <string id="chars" _label="Caratteri (vuoto = A-Z, 0-9, simboli)"
+  <string id="chars" _label="Characters (empty = A-Z, 0-9, symbols)"
           arg="--chars %"/>
 
   <hgroup>
    <vgroup>
-    <boolean id="vignette" _label="Vignettatura" arg-unset="--no-vignette"/>
+    <boolean id="vignette" _label="Vignette" arg-unset="--no-vignette"/>
    </vgroup>
    <vgroup>
-    <boolean id="smooth" _label="Dissolvenza colori" arg-unset="--no-smooth"/>
+    <boolean id="smooth" _label="Color fade" arg-unset="--no-smooth"/>
    </vgroup>
   </hgroup>
 
   <_description>
-Griglia di lettere e simboli che glitchano e sfumano tra colori neon.
+A grid of letters and symbols glitching and fading through neon colors.
 
-Ispirato all'effetto LetterGlitch di tpoe.dev; implementazione indipendente
-per X11 con cairo.
+Inspired by the LetterGlitch effect from tpoe.dev; independent X11
+implementation using cairo.
   </_description>
 </screensaver>
