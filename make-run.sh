@@ -14,8 +14,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 tar -czf "$tmp/archive.tar.gz" \
-    install.sh letterglitch.c letterglitch.xml letterglitch.desktop.in \
-    LICENSE Makefile README.md make-run.sh
+    install.sh letterglitch.c letterglitch.xml letterglitch.6 \
+    letterglitch.desktop.in LICENSE Makefile README.md make-run.sh
 
 cat > "$out" <<'HEADER'
 #!/usr/bin/env bash

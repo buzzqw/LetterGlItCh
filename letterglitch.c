@@ -45,7 +45,7 @@
 #define DEFAULT_CHARS  "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$&*()-_+=/[]{};:<>,0123456789"
 #define DEFAULT_BG     "#101010"
 
-#define VERSION "1.3.0"
+#define VERSION "1.3.1"
 #define GLOW_EVERY 2                  /* ricalcola l'alone ogni N frame       */
 
 typedef struct {

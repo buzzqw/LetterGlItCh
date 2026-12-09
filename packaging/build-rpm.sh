@@ -24,7 +24,7 @@ mkdir -p "$top"/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 tar -czf "$top/SOURCES/letterglitch-$version.tar.gz" \
     --transform "s,^,letterglitch-$version/," \
     --owner=0 --group=0 \
-    letterglitch.c letterglitch.xml letterglitch.desktop.in \
+    letterglitch.c letterglitch.xml letterglitch.6 letterglitch.desktop.in \
     Makefile README.md LICENSE preview.png
 
 rpmbuild -bb packaging/letterglitch.spec \

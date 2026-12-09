@@ -59,6 +59,8 @@ if [ -z "${XS_HACK_DIR:-}" ]; then
     fi
 fi
 XS_XML="$XS_HACK_DIR/letterglitch.xml"
+USER_MAN="$HOME/.local/share/man/man6/letterglitch.6.gz"
+SYS_MAN="/usr/share/man/man6/letterglitch.6.gz"
 
 # ---------------------------------------------------------------- rilevamento
 
@@ -201,6 +203,41 @@ xscreensaver_remove() {
     rm -f "$tmp"
 }
 
+# Il pulsante "Documentazione" di xscreensaver-settings usa la risorsa X
+# manualCommand.  Su molti sistemi il default xdg-open apre il browser su
+# "man:..." e mostra un errore: se l'utente non ha già una preferenza,
+# impostiamo un terminale in ~/.Xresources e la carichiamo subito con xrdb.
+xscreensaver_add_manual_command() {
+    xres="${XRESOURCES_FILE:-$HOME/.Xresources}"
+
+    if [ -f "$xres" ] &&
+       grep -q '^[[:space:]]*\*manualCommand[[:space:]]*:' "$xres"; then
+        return 0
+    fi
+
+    cmd=""
+    if command -v xfce4-terminal >/dev/null 2>&1; then
+        cmd="xfce4-terminal --title='%s manual' --hold --command='man %s'"
+    elif command -v xterm >/dev/null 2>&1; then
+        cmd="xterm -T '%s manual' -e man %s"
+    elif command -v x-terminal-emulator >/dev/null 2>&1; then
+        cmd="x-terminal-emulator -e man %s"
+    else
+        echo "avviso: nessun terminale trovato per il pulsante Documentazione." >&2
+        return 0
+    fi
+
+    {
+        [ -s "$xres" ] && echo
+        echo "! Apre le pagine man di xscreensaver in un terminale (pulsante Documentazione)."
+        printf '*manualCommand: %s\n' "$cmd"
+    } >> "$xres"
+
+    if command -v xrdb >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+        xrdb -merge "$xres" 2>/dev/null || true
+    fi
+}
+
 # Installa l'XML che xscreensaver-settings usa per mostrare i parametri.
 # Il percorso e' compilato dentro xscreensaver-settings, quindi serve sudo.
 xscreensaver_install_xml() {
@@ -222,7 +259,7 @@ xscreensaver_install_xml() {
 # ---------------------------------------------------------------- rimozione
 
 if [ "$MODE" = "--uninstall" ]; then
-    rm -f "$USER_BIN" "$DESKTOP"
+    rm -f "$USER_BIN" "$DESKTOP" "$USER_MAN"
     xscreensaver_remove
     if [ -e "$SYS_BIN" ]; then
         $SUDO rm -f "$SYS_BIN"
@@ -230,6 +267,11 @@ if [ "$MODE" = "--uninstall" ]; then
     if [ -e "$XS_XML" ]; then
         $SUDO rm -f "$XS_XML" || {
             echo "avviso: impossibile rimuovere $XS_XML." >&2
+        }
+    fi
+    if [ -e "$SYS_MAN" ]; then
+        $SUDO rm -f "$SYS_MAN" || {
+            echo "avviso: impossibile rimuovere $SYS_MAN." >&2
         }
     fi
     echo "Rimosso."
@@ -297,11 +339,19 @@ fi
 install -d "$HOME/.local/bin"
 install -m 755 letterglitch "$USER_BIN"
 
+# La pagina man alimenta il pulsante "Documentazione" di xscreensaver-settings.
+if [ -f letterglitch.6 ]; then
+    install -d "$HOME/.local/share/man/man6"
+    gzip -c letterglitch.6 > "$USER_MAN"
+    chmod 644 "$USER_MAN"
+fi
+
 # Registra subito xscreensaver: non dipende da sudo e funziona anche se
 # l'installazione di sistema per xfce4-screensaver non riesce.
 xs_settings_ok=0
 if [ "$want_xs" -eq 1 ]; then
     xscreensaver_add "$USER_BIN"
+    xscreensaver_add_manual_command
     if xscreensaver_install_xml; then xs_settings_ok=1; fi
 fi
 
@@ -315,6 +365,16 @@ if [ "$want_xfce" -eq 1 ]; then
     else
         echo "avviso: installazione per xfce4-screensaver non riuscita." >&2
         echo "        Il binario utente resta disponibile in $USER_BIN." >&2
+    fi
+
+    if [ "$xfce_ok" -eq 1 ] && [ -f letterglitch.6 ]; then
+        man_tmp=$(mktemp)
+        gzip -c letterglitch.6 > "$man_tmp"
+        if ! { $SUDO install -d "$(dirname "$SYS_MAN")" &&
+               $SUDO install -m 644 "$man_tmp" "$SYS_MAN"; }; then
+            echo "avviso: impossibile installare $SYS_MAN." >&2
+        fi
+        rm -f "$man_tmp"
     fi
 fi
 

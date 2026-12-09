@@ -1,0 +1,146 @@
+.TH LETTERGLITCH 6 "December 2026" "LetterGlItCh 1.3.1" "Games Manual"
+.SH NAME
+letterglitch \- bright neon letter-glitch screensaver for X11
+.SH SYNOPSIS
+.B letterglitch
+[\fIoptions\fP]
+.SH DESCRIPTION
+.B letterglitch
+draws a grid of monospace characters that randomly change letter and color,
+fading smoothly between a vivid neon palette (electric cyan, teal, purple) on
+a nearly black background.
+.PP
+It can run as an
+.BR xscreensaver (1)
+or
+.BR xfce4-screensaver
+hack, draw on the root window, create a normal preview window, or save a
+single frame to a PNG file.
+.PP
+When started by xscreensaver, the program draws into the window specified by
+the
+.B XSCREENSAVER_WINDOW
+environment variable.  All options accept either one or two leading dashes.
+.SH OPTIONS
+.TP
+.B \-preview [\fIWxH\fP]
+Open a resizable preview window.  Press
+.B q
+or
+.B Esc
+to quit.
+.TP
+.BI \-colors \ list
+Comma-separated palette, for example
+.RI "#07fdd7,#017e6b,#241a38" .
+Repeating a color makes it more frequent.
+.TP
+.BI \-bg \ color
+Background color (default
+.RI #101010 ).
+.TP
+.BI \-chars \ string
+Characters to use (UTF-8; the selected font must contain them).
+.TP
+.BI \-font \ name
+Font name (default
+.RI monospace ).
+.TP
+.BI \-fontsize \ n
+Font size in pixels (default 32).
+.TP
+.BI \-cellw \ n
+.TQ
+.BI \-cellh \ n
+Cell width and height.  The default (0) is computed from the font.
+.TP
+.BI \-brightness \ f
+Brightness multiplier (default 1.0).
+.TP
+.BI \-glow \ f
+Neon glow amount, from 0 to 1 (default 0).  It costs more CPU.
+.TP
+.B \-no-glow
+Disable the glow.
+.TP
+.B \-vignette
+Darken the borders (default).
+.TP
+.B \-no-vignette
+Draw the borders without vignetting.
+.TP
+.B \-smooth
+Fade colors smoothly (default).
+.TP
+.B \-no-smooth
+Change colors immediately.
+.TP
+.BI \-speed \ ms
+Interval between glitches in milliseconds (default 33).
+.TP
+.BI \-density \ f
+Fraction of cells that changes at each glitch (default 0.05).
+.TP
+.BI \-fade \ ms
+Color fade duration in milliseconds (default 300).
+.TP
+.BI \-fps \ n
+Maximum frames per second (default 30).
+.TP
+.BI \-seed \ n
+Random seed.
+.TP
+.BI \-duration \ sec
+Exit after the given number of seconds.
+.TP
+.BI \-size \ WxH
+Window, preview, or snapshot size.
+.TP
+.B \-root
+Draw directly on the root window.
+.TP
+.BI \-window \ id
+Draw into the given X window.
+.TP
+.BI \-snapshot \ file.png
+Save one frame as a PNG image and exit.
+.TP
+.B \-help
+Show help.
+.TP
+.B \-version
+Show the version.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to use.
+.TP
+.B XSCREENSAVER_WINDOW
+The window ID provided by xscreensaver.  When set, the program draws into
+that window.
+.SH FILES
+.TP
+.I ~/.xscreensaver
+xscreensaver preferences.  LetterGlItCh adds a line to the
+.B programs:
+section.
+.TP
+.I /usr/share/xscreensaver/config/letterglitch.xml
+Configuration dialog used by
+.BR xscreensaver-settings (1).
+.SH EXAMPLES
+.nf
+letterglitch -preview 1280x720
+letterglitch -glow 0.35 -fontsize 36
+letterglitch -snapshot wallpaper.png -size 1920x1080
+.fi
+.SH SEE ALSO
+.BR xscreensaver (1),
+.BR xscreensaver-settings (1)
+.SH AUTHOR
+buzzqw <azanzani@gmail.com>
+.PP
+Inspired by the LetterGlitch effect of tpoe.dev.  This is an independent
+implementation for X11.
+.SH LICENSE
+MIT License.

@@ -42,6 +42,10 @@ install -Dm644 README.md "$stage/usr/share/doc/letterglitch/README.md"
 install -Dm644 LICENSE "$stage/usr/share/doc/letterglitch/LICENSE"
 install -Dm644 preview.png "$stage/usr/share/doc/letterglitch/preview.png"
 
+install -d "$stage/usr/share/man/man6"
+gzip -c letterglitch.6 > "$stage/usr/share/man/man6/letterglitch.6.gz"
+chmod 644 "$stage/usr/share/man/man6/letterglitch.6.gz"
+
 mkdir -p "$stage/DEBIAN"
 cat > "$stage/DEBIAN/control" <<EOF
 Package: $pkg

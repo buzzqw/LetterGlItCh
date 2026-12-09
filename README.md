@@ -76,7 +76,7 @@ rendering veloce tramite **cairo** e **MIT-SHM**.
 ### Se usi il pacchetto `.deb`
 
 ```bash
-sudo apt install ./letterglitch_1.3.0_amd64.deb
+sudo apt install ./letterglitch_1.3.1_amd64.deb
 ```
 
 Le dipendenze (`libcairo2`, `libx11-6`, `libxext6`) vengono installate
@@ -85,7 +85,7 @@ automaticamente da `apt` se mancano.
 ### Se usi il pacchetto `.rpm`
 
 ```bash
-sudo dnf install ./letterglitch-1.3.0-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.3.1-1.x86_64.rpm
 ```
 
 Su RHEL/CentOS può essere necessario abilitare i repository con cairo/X11
@@ -113,7 +113,7 @@ oppure crealo tu con `packaging/build-deb.sh`.
 
 ```bash
 cd ~/Scaricati
-sudo apt install ./letterglitch_1.3.0_amd64.deb
+sudo apt install ./letterglitch_1.3.1_amd64.deb
 ```
 
 Il pacchetto installa:
@@ -122,6 +122,7 @@ Il pacchetto installa:
 - `/usr/bin/letterglitch` (symlink per l'uso da terminale)
 - `/usr/share/xscreensaver/config/letterglitch.xml` (pannello Settings)
 - `/usr/share/applications/screensavers/letterglitch.desktop` (voce nel menu)
+- `/usr/share/man/man6/letterglitch.6.gz` (pagina man per il pulsante Documentazione)
 
 ### Fedora / RHEL (.rpm)
 
@@ -130,7 +131,7 @@ oppure crealo tu con `packaging/build-rpm.sh`.
 
 ```bash
 cd ~/Scaricati
-sudo dnf install ./letterglitch-1.3.0-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.3.1-1.x86_64.rpm
 ```
 
 Il pacchetto installa:
@@ -139,6 +140,7 @@ Il pacchetto installa:
 - `/usr/bin/letterglitch` (symlink)
 - `/usr/share/xscreensaver/config/letterglitch.xml`
 - `/usr/share/applications/screensavers/letterglitch.desktop`
+- `/usr/share/man/man6/letterglitch.6.gz`
 
 ### Qualsiasi distribuzione (.run)
 
@@ -146,27 +148,30 @@ Il `.run` è un installer autoestraente: compila il programma sulla macchina di
 destinazione, quindi servono le dipendenze di compilazione indicate sopra.
 
 ```bash
-chmod +x letterglitch-1.3.0.run
-./letterglitch-1.3.0.run
+chmod +x letterglitch-1.3.1.run
+./letterglitch-1.3.1.run
 ```
 
 Senza opzioni l'installer rileva automaticamente i salvaschermo presenti e
 prepara tutti quelli supportati:
 
 - **xscreensaver** → installa in `~/.local/bin`, aggiunge la voce in
-  `~/.xscreensaver` e copia `letterglitch.xml` in
-  `/usr/share/xscreensaver/config` (chiede sudo)
+  `~/.xscreensaver`, copia `letterglitch.xml` in
+  `/usr/share/xscreensaver/config` (chiede sudo), installa la pagina man in
+  `~/.local/share/man/man6` e, se manca, imposta `manualCommand` in
+  `~/.Xresources` (caricato subito con `xrdb`), così il pulsante
+  **Documentazione** apre il manuale e non il browser
 - **xfce4-screensaver** → installa in `/usr/lib/xscreensaver` e crea la voce
   nel menu (chiede sudo)
 
 Opzioni disponibili:
 
 ```bash
-./letterglitch-1.3.0.run                 # rileva e installa per tutti
-./letterglitch-1.3.0.run --system        # solo xfce4-screensaver (sudo)
-./letterglitch-1.3.0.run --xscreensaver  # solo xscreensaver
-./letterglitch-1.3.0.run --user          # solo ~/.local/bin
-./letterglitch-1.3.0.run --uninstall     # rimuove tutto
+./letterglitch-1.3.1.run                 # rileva e installa per tutti
+./letterglitch-1.3.1.run --system        # solo xfce4-screensaver (sudo)
+./letterglitch-1.3.1.run --xscreensaver  # solo xscreensaver
+./letterglitch-1.3.1.run --user          # solo ~/.local/bin
+./letterglitch-1.3.1.run --uninstall     # rimuove tutto
 ```
 
 ### Dai sorgenti
@@ -346,7 +351,7 @@ sudo dnf remove letterglitch
 ### Installer .run
 
 ```bash
-./letterglitch-1.3.0.run --uninstall
+./letterglitch-1.3.1.run --uninstall
 ```
 
 Rimuove binari, voce in `~/.xscreensaver`, XML e voce nel menu.
@@ -412,6 +417,36 @@ Il `.run`:
 Ogni glifo viene renderizzato una volta sola e poi copiato nel buffer; al
 server X vengono inviate solo le fasce modificate. Con `-glow` l'alone si
 aggiorna un frame su due.
+
+---
+
+## Problemi comuni
+
+### Il pulsante Documentazione mostra "URI non supportato"
+
+`xscreensaver-settings` apre il manuale con la risorsa X `manualCommand`, che
+di default usa `xdg-open man:...`. Su alcuni sistemi `xdg-open` passa l'URI a
+Chrome, che non supporta lo schema `man:`.
+
+L'installer `.run` imposta automaticamente un terminale in `~/.Xresources`.
+Se hai installato il pacchetto `.deb`/`.rpm` e il problema resta, aggiungi a
+mano:
+
+```bash
+cat >> ~/.Xresources <<'EOF'
+*manualCommand: xfce4-terminal --title='%s manual' --hold --command='man %s'
+EOF
+xrdb -merge ~/.Xresources
+```
+
+Se non usi `xfce4-terminal`, sostituiscilo con `xterm -T '%s manual' -e man %s`
+o con il tuo terminale preferito. Riapri `xscreensaver-settings`.
+
+### Wayland
+
+Il programma disegna su X11. Su una sessione Wayland funziona tramite
+XWayland, ma il salvaschermo deve essere avviato da un demone X11
+(xscreensaver o xfce4-screensaver).
 
 ---
 
