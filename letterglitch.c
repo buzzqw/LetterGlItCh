@@ -26,6 +26,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -38,6 +39,7 @@
 #include <sys/select.h>
 #include <sys/shm.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -55,7 +57,7 @@
 #define DEFAULT_CHARS  "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$&*()-_+=/[]{};:<>,0123456789"
 #define DEFAULT_BG     "#101010"
 
-#define VERSION "1.4.1"
+#define VERSION "1.5.0"
 #define GLOW_EVERY 2                  /* ricalcola l'alone ogni N frame       */
 
 typedef struct {
@@ -169,6 +171,9 @@ typedef struct {
     /* backend selection */
     int         backend;
     int         want_wayland;   /* 1 = layer if available, 2 = xdg */
+    int         all_outputs;
+    const char *want_output;
+    int         want_output_index;
 
 #ifdef HAVE_WAYLAND
     struct wl_display  *wl_dpy;
@@ -176,10 +181,14 @@ typedef struct {
     struct wl_compositor *wl_compositor;
     struct wl_shm      *wl_shm;
     struct wl_output   *wl_output;
+    struct wl_output   *wl_outputs[8];
+    char                wl_output_names[8][64];
+    int                 wl_output_w[8], wl_output_h[8];
+    int                 wl_output_count;
     struct wl_seat     *wl_seat;
     struct wl_keyboard *wl_keyboard;
-    uint32_t            wl_output_name, wl_seat_name;
-    uint32_t            wl_output_ver, wl_seat_ver;
+    uint32_t            wl_seat_name;
+    uint32_t            wl_seat_ver;
     struct wl_surface  *wl_surface;
     struct wl_buffer   *wl_buffers[2];
     void               *wl_maps[2];
@@ -209,6 +218,7 @@ static void wayland_add_damage(App *a, int x, int y, int w, int h);
 static void wayland_cleanup(App *a);
 #endif
 static int run_wayland(App *a);
+static int run_all_outputs(App *a, int argc, char **argv);
 
 static volatile sig_atomic_t g_quit = 0;
 
@@ -383,6 +393,9 @@ static void usage(const char *argv0, FILE *out) {
 "  -wayland               native Wayland output (layer if available, else fullscreen)\n"
 "  -wayland-layer         native overlay via wlr-layer-shell\n"
 "  -wayland-fullscreen    fullscreen xdg-shell window (any compositor)\n"
+"  -output NAME           target a specific Wayland output\n"
+"  -output-index N        target the Nth Wayland output\n"
+"  -all-outputs           start one layer surface per Wayland output\n"
 "  -x11                   force the X11 backend\n"
 "\n"
 "Appearance:\n"
@@ -1263,6 +1276,8 @@ static const struct wl_buffer_listener wl_buffer_listener = {
     .release = wl_buffer_release_cb
 };
 
+static const struct wl_output_listener wl_output_listener;
+
 static void wl_registry_global(void *data, struct wl_registry *registry,
                                uint32_t name, const char *interface,
                                uint32_t version) {
@@ -1274,10 +1289,18 @@ static void wl_registry_global(void *data, struct wl_registry *registry,
                                             MIN2(version, 4u));
     else if (!strcmp(interface, wl_shm_interface.name))
         a->wl_shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
-    else if (!strcmp(interface, wl_output_interface.name) &&
-             !a->wl_output_name) {
-        a->wl_output_name = name;
-        a->wl_output_ver = MIN2(version, 2u);
+    else if (!strcmp(interface, wl_output_interface.name)) {
+        if (a->wl_output_count < (int)(sizeof(a->wl_outputs) /
+                                       sizeof(a->wl_outputs[0]))) {
+            struct wl_output *out = wl_registry_bind(
+                registry, name, &wl_output_interface, MIN2(version, 4u));
+            if (out) {
+                int idx = a->wl_output_count++;
+                a->wl_outputs[idx] = out;
+                a->wl_output_names[idx][0] = 0;
+                wl_output_add_listener(out, &wl_output_listener, a);
+            }
+        }
     } else if (!strcmp(interface, wl_seat_interface.name) &&
                !a->wl_seat_name) {
         a->wl_seat_name = name;
@@ -1318,10 +1341,15 @@ static void wl_output_mode_cb(void *data, struct wl_output *output,
                               uint32_t flags, int32_t width, int32_t height,
                               int32_t refresh) {
     App *a = data;
-    (void)output; (void)refresh;
+    (void)refresh;
     if ((flags & WL_OUTPUT_MODE_CURRENT) && width > 0 && height > 0) {
-        a->wl_out_w = width;
-        a->wl_out_h = height;
+        for (int i = 0; i < a->wl_output_count; i++) {
+            if (a->wl_outputs[i] == output) {
+                a->wl_output_w[i] = width;
+                a->wl_output_h[i] = height;
+                break;
+            }
+        }
     }
 }
 
@@ -1334,11 +1362,30 @@ static void wl_output_scale_cb(void *data, struct wl_output *output,
     (void)data; (void)output; (void)factor;
 }
 
+static void wl_output_name_cb(void *data, struct wl_output *output,
+                              const char *name) {
+    App *a = data;
+    for (int i = 0; i < a->wl_output_count; i++) {
+        if (a->wl_outputs[i] == output) {
+            snprintf(a->wl_output_names[i], sizeof(a->wl_output_names[i]),
+                     "%s", name ? name : "");
+            break;
+        }
+    }
+}
+
+static void wl_output_description_cb(void *data, struct wl_output *output,
+                                     const char *description) {
+    (void)data; (void)output; (void)description;
+}
+
 static const struct wl_output_listener wl_output_listener = {
     .geometry = wl_output_geometry_cb,
     .mode = wl_output_mode_cb,
     .done = wl_output_done_cb,
     .scale = wl_output_scale_cb,
+    .name = wl_output_name_cb,
+    .description = wl_output_description_cb,
 };
 
 static const struct wl_keyboard_listener wl_keyboard_listener;
@@ -1684,7 +1731,14 @@ static void wayland_cleanup(App *a) {
     if (a->xdg_wm_base) { xdg_wm_base_destroy(a->xdg_wm_base); a->xdg_wm_base = NULL; }
     if (a->wl_shm) { wl_shm_destroy(a->wl_shm); a->wl_shm = NULL; }
     if (a->wl_compositor) { wl_compositor_destroy(a->wl_compositor); a->wl_compositor = NULL; }
-    if (a->wl_output) { wl_output_destroy(a->wl_output); a->wl_output = NULL; }
+    for (int i = 0; i < a->wl_output_count; i++) {
+        if (a->wl_outputs[i]) {
+            wl_output_destroy(a->wl_outputs[i]);
+            a->wl_outputs[i] = NULL;
+        }
+    }
+    a->wl_output = NULL;
+    a->wl_output_count = 0;
     if (a->wl_registry) { wl_registry_destroy(a->wl_registry); a->wl_registry = NULL; }
     if (a->wl_dpy) {
         wl_display_flush(a->wl_dpy);
@@ -1707,13 +1761,6 @@ static int wayland_init(App *a) {
         return 0;
     }
 
-    if (a->wl_output_name && !a->wl_output) {
-        a->wl_output = wl_registry_bind(
-            a->wl_registry, a->wl_output_name,
-            &wl_output_interface, a->wl_output_ver);
-        if (a->wl_output)
-            wl_output_add_listener(a->wl_output, &wl_output_listener, a);
-    }
     if (a->wl_seat_name && !a->wl_seat) {
         a->wl_seat = wl_registry_bind(
             a->wl_registry, a->wl_seat_name,
@@ -1725,6 +1772,44 @@ static int wayland_init(App *a) {
         fprintf(stderr, "letterglitch: Wayland seat/output failed\n");
         return 0;
     }
+
+    if (a->wl_output_count == 0) {
+        fprintf(stderr, "letterglitch: no Wayland outputs found\n");
+        return 0;
+    }
+
+    int target = -1;
+    if (a->want_output && *a->want_output) {
+        for (int i = 0; i < a->wl_output_count; i++) {
+            if (!strcmp(a->wl_output_names[i], a->want_output)) {
+                target = i;
+                break;
+            }
+        }
+        if (target < 0) {
+            fprintf(stderr, "letterglitch: output '%s' not found. Available:",
+                    a->want_output);
+            for (int i = 0; i < a->wl_output_count; i++)
+                fprintf(stderr, " %s", a->wl_output_names[i][0]
+                        ? a->wl_output_names[i] : "(unnamed)");
+            fprintf(stderr, "\n");
+            return 0;
+        }
+    } else if (a->want_output_index >= 0) {
+        if (a->want_output_index >= a->wl_output_count) {
+            fprintf(stderr, "letterglitch: output index %d out of range "
+                            "(%d outputs)\n",
+                    a->want_output_index, a->wl_output_count);
+            return 0;
+        }
+        target = a->want_output_index;
+    } else {
+        target = 0;
+    }
+
+    a->wl_output = a->wl_outputs[target];
+    a->wl_out_w = a->wl_output_w[target];
+    a->wl_out_h = a->wl_output_h[target];
 
     if (!a->wl_compositor || !a->wl_shm) {
         fprintf(stderr, "letterglitch: missing Wayland compositor/shm\n");
@@ -1821,6 +1906,225 @@ static int wayland_init(App *a) {
         return 0;
     }
     return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Multi-output supervisor                                             */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    struct wl_display *dpy;
+    struct wl_registry *registry;
+    struct wl_output *outputs[8];
+    char names[8][64];
+    int count;
+} WlOutputList;
+
+static void enum_output_geometry_cb(void *data, struct wl_output *output,
+                                    int32_t x, int32_t y, int32_t pw,
+                                    int32_t ph, int32_t subpixel,
+                                    const char *make, const char *model,
+                                    int32_t transform) {
+    (void)data; (void)output; (void)x; (void)y; (void)pw; (void)ph;
+    (void)subpixel; (void)make; (void)model; (void)transform;
+}
+
+static void enum_output_mode_cb(void *data, struct wl_output *output,
+                                uint32_t flags, int32_t width, int32_t height,
+                                int32_t refresh) {
+    (void)data; (void)output; (void)flags; (void)width; (void)height;
+    (void)refresh;
+}
+
+static void enum_output_done_cb(void *data, struct wl_output *output) {
+    (void)data; (void)output;
+}
+
+static void enum_output_scale_cb(void *data, struct wl_output *output,
+                                 int32_t factor) {
+    (void)data; (void)output; (void)factor;
+}
+
+static void enum_output_name_cb(void *data, struct wl_output *output,
+                                const char *name) {
+    WlOutputList *list = data;
+    for (int i = 0; i < list->count; i++) {
+        if (list->outputs[i] == output) {
+            snprintf(list->names[i], sizeof(list->names[i]),
+                     "%s", name ? name : "");
+            break;
+        }
+    }
+}
+
+static void enum_output_description_cb(void *data, struct wl_output *output,
+                                       const char *description) {
+    (void)data; (void)output; (void)description;
+}
+
+static const struct wl_output_listener enum_output_listener = {
+    .geometry = enum_output_geometry_cb,
+    .mode = enum_output_mode_cb,
+    .done = enum_output_done_cb,
+    .scale = enum_output_scale_cb,
+    .name = enum_output_name_cb,
+    .description = enum_output_description_cb,
+};
+
+static void enum_registry_global(void *data, struct wl_registry *registry,
+                                 uint32_t name, const char *interface,
+                                 uint32_t version) {
+    WlOutputList *list = data;
+    if (strcmp(interface, wl_output_interface.name)) return;
+    if (list->count >= (int)(sizeof(list->outputs) / sizeof(list->outputs[0])))
+        return;
+    struct wl_output *out = wl_registry_bind(
+        registry, name, &wl_output_interface, MIN2(version, 4u));
+    if (!out) return;
+    int idx = list->count++;
+    list->outputs[idx] = out;
+    list->names[idx][0] = 0;
+    wl_output_add_listener(out, &enum_output_listener, list);
+}
+
+static void enum_registry_global_remove(void *data,
+                                        struct wl_registry *registry,
+                                        uint32_t name) {
+    (void)data; (void)registry; (void)name;
+}
+
+static const struct wl_registry_listener enum_registry_listener = {
+    .global = enum_registry_global,
+    .global_remove = enum_registry_global_remove
+};
+
+static int wayland_list_outputs(WlOutputList *list) {
+    memset(list, 0, sizeof(*list));
+    list->dpy = wl_display_connect(NULL);
+    if (!list->dpy) {
+        fprintf(stderr, "letterglitch: cannot connect to a Wayland compositor\n");
+        return 0;
+    }
+    list->registry = wl_display_get_registry(list->dpy);
+    wl_registry_add_listener(list->registry, &enum_registry_listener, list);
+    if (wl_display_roundtrip(list->dpy) < 0 ||
+        wl_display_roundtrip(list->dpy) < 0) {
+        fprintf(stderr, "letterglitch: cannot enumerate Wayland outputs\n");
+        return 0;
+    }
+    return 1;
+}
+
+static void wayland_free_outputs(WlOutputList *list) {
+    for (int i = 0; i < list->count; i++) {
+        if (list->outputs[i]) {
+            wl_output_destroy(list->outputs[i]);
+            list->outputs[i] = NULL;
+        }
+    }
+    if (list->registry) wl_registry_destroy(list->registry);
+    if (list->dpy) wl_display_disconnect(list->dpy);
+    list->registry = NULL;
+    list->dpy = NULL;
+    list->count = 0;
+}
+
+static int argv_is_opt(const char *arg, const char *name) {
+    if (!strcmp(arg, name)) return 1;
+    if (arg[0] == '-' && arg[1] == '-' && !strcmp(arg + 1, name)) return 1;
+    return 0;
+}
+
+static int run_all_outputs(App *a, int argc, char **argv) {
+    WlOutputList list;
+    if (!wayland_list_outputs(&list))
+        return 1;
+    if (list.count == 0) {
+        fprintf(stderr, "letterglitch: no Wayland outputs found\n");
+        wayland_free_outputs(&list);
+        return 1;
+    }
+
+    if (a->verbose)
+        fprintf(stderr, "letterglitch: starting %d Wayland outputs\n",
+                list.count);
+
+    pid_t pids[8];
+    int npid = 0;
+
+    for (int i = 0; i < list.count; i++) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            char exe[PATH_MAX];
+            ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+            if (len <= 0) _exit(127);
+            exe[len] = 0;
+
+            char **av = calloc((size_t)argc + 8, sizeof(*av));
+            if (!av) _exit(127);
+            int ac = 0;
+            av[ac++] = exe;
+
+            for (int j = 1; j < argc; j++) {
+                if (argv_is_opt(argv[j], "-all-outputs") ||
+                    argv_is_opt(argv[j], "-x11") ||
+                    argv_is_opt(argv[j], "-wayland") ||
+                    argv_is_opt(argv[j], "-wayland-layer") ||
+                    argv_is_opt(argv[j], "-wayland-fullscreen") ||
+                    argv_is_opt(argv[j], "-wayland-xdg"))
+                    continue;
+                if (argv_is_opt(argv[j], "-output") ||
+                    argv_is_opt(argv[j], "-output-index")) {
+                    j++;
+                    continue;
+                }
+                av[ac++] = argv[j];
+            }
+
+            char idx[16];
+            snprintf(idx, sizeof(idx), "%d", i);
+            av[ac++] = (char *)"-wayland-layer";
+            av[ac++] = (char *)"-output-index";
+            av[ac++] = idx;
+            if (list.names[i][0]) {
+                av[ac++] = (char *)"-output";
+                av[ac++] = list.names[i];
+            }
+            av[ac] = NULL;
+
+            execv(exe, av);
+            _exit(127);
+        } else if (pid > 0) {
+            pids[npid++] = pid;
+        } else {
+            perror("letterglitch: fork");
+            for (int j = 0; j < npid; j++) kill(pids[j], SIGTERM);
+            wayland_free_outputs(&list);
+            return 1;
+        }
+    }
+
+    wayland_free_outputs(&list);
+
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+    signal(SIGHUP, on_signal);
+
+    while (!g_quit) {
+        int status;
+        pid_t p = waitpid(-1, &status, 0);
+        if (p < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        break;   /* one child ended: stop the whole screen */
+    }
+
+    for (int i = 0; i < npid; i++)
+        kill(pids[i], SIGTERM);
+    for (int i = 0; i < npid; i++)
+        waitpid(pids[i], NULL, 0);
+    return 0;
 }
 
 static int run_wayland(App *a) {
@@ -1938,12 +2242,18 @@ static int run_wayland(App *a) {
     fprintf(stderr, "letterglitch: Wayland support not compiled in\n");
     return 1;
 }
+static int run_all_outputs(App *a, int argc, char **argv) {
+    (void)a; (void)argc; (void)argv;
+    fprintf(stderr, "letterglitch: Wayland support not compiled in\n");
+    return 1;
+}
 #endif
 
 int main(int argc, char **argv) {
     App a;
     memset(&a, 0, sizeof(a));
 
+    a.want_output_index = -1;
     snprintf(a.font, sizeof(a.font), "%s", "monospace");
     a.font_size = 32.0;
     a.speed_ms = 33.0;
@@ -2089,6 +2399,20 @@ int main(int argc, char **argv) {
                    !strcmp(arg, "-wayland-xdg")) {
             a.want_wayland = 3;
             a.backend = BACKEND_WAYLAND_XDG;
+        } else if (!strcmp(arg, "-output")) {
+            NEEDVAL();
+            a.want_output = val;
+            i++;
+        } else if (!strcmp(arg, "-output-index")) {
+            NEEDVAL();
+            a.want_output_index = atoi(val);
+            i++;
+        } else if (!strcmp(arg, "-all-outputs")) {
+            a.all_outputs = 1;
+            if (a.backend == BACKEND_X11) {
+                a.backend = BACKEND_WAYLAND_LAYER;
+                a.want_wayland = 2;
+            }
         } else if (!strcmp(arg, "-x11")) {
             a.want_wayland = 0;
             a.backend = BACKEND_X11;
@@ -2139,6 +2463,21 @@ int main(int argc, char **argv) {
         (a.preview || a.root_mode || a.window_id != None)) {
         fprintf(stderr, "letterglitch: -preview, -root and -window are X11-only\n");
         return 1;
+    }
+    if (a.backend != BACKEND_X11 && a.backend != BACKEND_WAYLAND_LAYER &&
+        (a.want_output || a.want_output_index >= 0 || a.all_outputs)) {
+        fprintf(stderr, "letterglitch: output selection requires -wayland-layer\n");
+        return 1;
+    }
+
+    if (a.all_outputs) {
+        if (a.snapshot) {
+            fprintf(stderr, "letterglitch: -all-outputs cannot be used with -snapshot\n");
+            return 1;
+        }
+        int rc = run_all_outputs(&a, argc, argv);
+        free(a.palette);
+        return rc;
     }
 
     (void)size_w;

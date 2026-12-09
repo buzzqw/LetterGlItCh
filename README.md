@@ -59,6 +59,8 @@ rendering through **cairo** and **MIT-SHM**.
   a preview window
 - **native Wayland** backend: `wlr-layer-shell` overlay for Sway, Hyprland and
   other wlroots compositors, plus an `xdg-shell` fullscreen mode
+- **multi-monitor** Wayland overlay: one independent layer surface per output
+  with `-all-outputs`, or target a specific output with `-output NAME`
 - **Settings** panel in `xscreensaver-settings` for glow, brightness, speed,
   density, fade, fps, font, palette, background, characters and more
 - fast rendering: cairo + X11 MIT-SHM / Wayland `wl_shm`, redrawing only the
@@ -85,7 +87,7 @@ rendering through **cairo** and **MIT-SHM**.
 ### If you use the `.deb` package
 
 ```bash
-sudo apt install ./letterglitch_1.4.1_amd64.deb
+sudo apt install ./letterglitch_1.5.0_amd64.deb
 ```
 
 Dependencies (`libcairo2`, `libx11-6`, `libxext6`) are installed automatically
@@ -94,7 +96,7 @@ by `apt` if missing.
 ### If you use the `.rpm` package
 
 ```bash
-sudo dnf install ./letterglitch-1.4.1-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.5.0-1.x86_64.rpm
 ```
 
 On RHEL/CentOS you may need the repositories that provide cairo/X11 (they are
@@ -126,7 +128,7 @@ or build it yourself with `packaging/build-deb.sh`.
 
 ```bash
 cd ~/Downloads
-sudo apt install ./letterglitch_1.4.1_amd64.deb
+sudo apt install ./letterglitch_1.5.0_amd64.deb
 ```
 
 The package installs:
@@ -144,7 +146,7 @@ or build it yourself with `packaging/build-rpm.sh`.
 
 ```bash
 cd ~/Downloads
-sudo dnf install ./letterglitch-1.4.1-1.x86_64.rpm
+sudo dnf install ./letterglitch-1.5.0-1.x86_64.rpm
 ```
 
 The package installs:
@@ -161,8 +163,8 @@ The `.run` file is a self-extracting installer: it compiles the program on the
 target machine, so the build dependencies listed above are required.
 
 ```bash
-chmod +x letterglitch-1.4.1.run
-./letterglitch-1.4.1.run
+chmod +x letterglitch-1.5.0.run
+./letterglitch-1.5.0.run
 ```
 
 With no options the installer detects the available screensavers and sets up
@@ -180,11 +182,11 @@ every supported one:
 Available options:
 
 ```bash
-./letterglitch-1.4.1.run                 # detect and install for every supported screensaver
-./letterglitch-1.4.1.run --system        # xfce4-screensaver only (sudo)
-./letterglitch-1.4.1.run --xscreensaver  # xscreensaver only
-./letterglitch-1.4.1.run --user          # ~/.local/bin only
-./letterglitch-1.4.1.run --uninstall     # remove everything
+./letterglitch-1.5.0.run                 # detect and install for every supported screensaver
+./letterglitch-1.5.0.run --system        # xfce4-screensaver only (sudo)
+./letterglitch-1.5.0.run --xscreensaver  # xscreensaver only
+./letterglitch-1.5.0.run --user          # ~/.local/bin only
+./letterglitch-1.5.0.run --uninstall     # remove everything
 ```
 
 ### From source
@@ -279,10 +281,25 @@ XWayland for the modes below.
 letterglitch -wayland-layer
 ```
 
-This creates a fullscreen overlay using `wlr-layer-shell` on the first
-`wl_output`. It works on Sway, Hyprland, Wayfire and other wlroots-based
-compositors. The overlay has no keyboard input: you start it when the session
-is idle and kill it on resume.
+This creates a fullscreen overlay using `wlr-layer-shell`. It works on Sway,
+Hyprland, Wayfire and other wlroots-based compositors. The overlay has no
+keyboard input: you start it when the session is idle and kill it on resume.
+
+To cover every monitor, use `-all-outputs`:
+
+```bash
+letterglitch -wayland-layer -all-outputs
+```
+
+This starts one independent process per `wl_output` (each with its own
+animation). You can also target one monitor explicitly:
+
+```bash
+letterglitch -wayland-layer -output HEADLESS-1
+letterglitch -wayland-layer -output-index 1
+```
+
+Use `-output-index` when the compositor does not expose output names.
 
 Example with `swayidle`:
 
@@ -302,7 +319,7 @@ general {
 
 listener {
     timeout = 300
-    on-timeout = letterglitch -wayland-layer
+    on-timeout = letterglitch -wayland-layer -all-outputs
     on-resume = pkill -f "letterglitch -wayland-layer"
 }
 ```
@@ -352,6 +369,7 @@ letterglitch -root                    # draw on the root window
 letterglitch -window 0x123456         # draw into the given X window
 letterglitch -snapshot test.png -size 1920x1080
 letterglitch -wayland-layer           # native Wayland overlay (wlroots)
+letterglitch -wayland-layer -all-outputs  # overlay on every monitor
 letterglitch -wayland-fullscreen      # native Wayland fullscreen window
 ```
 
@@ -386,6 +404,9 @@ Main options:
 -wayland           Wayland: layer if available, otherwise fullscreen
 -wayland-layer     Wayland overlay via wlr-layer-shell
 -wayland-fullscreen Wayland fullscreen xdg-shell window
+-output NAME       target one Wayland output
+-output-index N    target the Nth Wayland output
+-all-outputs       one layer surface per Wayland output
 -x11               force the X11 backend
 -help              help
 -version           version
@@ -445,7 +466,7 @@ sudo dnf remove letterglitch
 ### `.run` installer
 
 ```bash
-./letterglitch-1.4.1.run --uninstall
+./letterglitch-1.5.0.run --uninstall
 ```
 
 This removes the binaries, the `~/.xscreensaver` entry, the XML file and the
@@ -543,8 +564,8 @@ If you do not use `xfce4-terminal`, replace it with
 - `wlr-layer-shell not available`: the compositor is not wlroots-based (or
   does not expose the protocol). Use `-wayland-fullscreen` instead, or run
   under Sway/Hyprland/Wayfire.
-- The overlay targets the first `wl_output`; multi-monitor support is not
-  implemented yet.
+- To cover all monitors use `-all-outputs`; use `-output NAME` or
+  `-output-index N` to target a single output.
 - On GNOME/KDE the native lock screen cannot run external programs. Use the
   X11/xscreensaver workaround or the fullscreen mode instead.
 

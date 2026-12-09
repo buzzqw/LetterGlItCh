@@ -1,4 +1,4 @@
-.TH LETTERGLITCH 6 "December 2026" "LetterGlItCh 1.4.1" "Games Manual"
+.TH LETTERGLITCH 6 "December 2026" "LetterGlItCh 1.5.0" "Games Manual"
 .SH NAME
 letterglitch \- bright neon letter-glitch screensaver for X11
 .SH SYNOPSIS
@@ -121,6 +121,17 @@ other wlroots compositors).
 Create a fullscreen xdg-shell window (works on any Wayland compositor,
 including GNOME and KDE Plasma).
 .TP
+.BI \-output \ name
+Target the named Wayland output (for example
+.IR HEADLESS-1 ).
+.TP
+.BI \-output-index \ n
+Target the Nth Wayland output.
+.TP
+.B \-all-outputs
+Start one layer surface per Wayland output.  Each output gets its own process
+and animation.
+.TP
 .B \-x11
 Force the X11 backend.
 .TP
@@ -159,6 +170,7 @@ letterglitch -preview 1280x720
 letterglitch -glow 0.35 -fontsize 36
 letterglitch -snapshot wallpaper.png -size 1920x1080
 letterglitch -wayland-layer
+letterglitch -wayland-layer -all-outputs
 letterglitch -wayland-fullscreen
 .fi
 .SH SEE ALSO
