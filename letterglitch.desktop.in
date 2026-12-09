@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Letter Glitch
+Name[it]=Glitch di lettere
+Comment=Neon letter-glitch rain, bright colors (Matrix style)
+Comment[it]=Pioggia di lettere glitch al neon, colori brillanti (stile Matrix)
+Exec=@BIN@
+TryExec=@BIN@
+StartupNotify=false
+Terminal=false
+Type=Application
+Categories=Screensaver;

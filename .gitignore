@@ -1,0 +1,14 @@
+# Build products
+/letterglitch
+/build/
+/dist/
+*.o
+*.deb
+*.rpm
+*.run
+*.tar.gz
+
+# Editor / OS
+*.swp
+*~
+.DS_Store

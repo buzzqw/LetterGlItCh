@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<screensaver name="letterglitch" _label="Letter Glitch">
+
+  <command arg="--root"/>
+
+  <hgroup>
+   <vgroup>
+    <number id="glow" type="slider" arg="--glow %"
+            _label="Bagliore neon" _low-label="Spento" _high-label="Forte"
+            low="0.0" high="1.0" default="0.0"/>
+   </vgroup>
+   <vgroup>
+    <number id="brightness" type="slider" arg="--brightness %"
+            _label="Luminosità" _low-label="Scura" _high-label="Brillante"
+            low="0.2" high="2.0" default="1.0"/>
+   </vgroup>
+  </hgroup>
+
+  <hgroup>
+   <vgroup>
+    <number id="speed" type="slider" arg="--speed %"
+            _label="Intervallo glitch (ms)"
+            _low-label="Veloce" _high-label="Lento"
+            low="5" high="200" default="33"/>
+   </vgroup>
+   <vgroup>
+    <number id="density" type="slider" arg="--density %"
+            _label="Densità glitch" _low-label="Bassa" _high-label="Alta"
+            low="0.005" high="0.5" default="0.05"/>
+   </vgroup>
+  </hgroup>
+
+  <hgroup>
+   <vgroup>
+    <number id="fade" type="slider" arg="--fade %"
+            _label="Dissolvenza (ms)"
+            _low-label="Corta" _high-label="Lunga"
+            low="0" high="1500" default="300"/>
+   </vgroup>
+   <vgroup>
+    <number id="fps" type="slider" arg="--fps %"
+            _label="Frame rate" _low-label="Basso" _high-label="Alto"
+            low="5" high="120" default="30"/>
+   </vgroup>
+  </hgroup>
+
+  <hgroup>
+   <vgroup>
+    <number id="fontsize" type="spinbutton" arg="--fontsize %"
+            _label="Dimensione carattere" low="8" high="200" default="32"/>
+   </vgroup>
+   <vgroup>
+    <number id="cellw" type="spinbutton" arg="--cellw %"
+            _label="Larghezza cella (0=auto)" low="0" high="200" default="0"/>
+    <number id="cellh" type="spinbutton" arg="--cellh %"
+            _label="Altezza cella (0=auto)" low="0" high="200" default="0"/>
+   </vgroup>
+  </hgroup>
+
+  <string id="font" _label="Font (vuoto = monospace)" arg="--font %"/>
+
+  <string id="colors" _label="Palette (vuoto = #07fdd7,#017e6b,#241a38)"
+          arg="--colors %"/>
+
+  <string id="bg" _label="Sfondo (vuoto = #101010)" arg="--bg %"/>
+
+  <string id="chars" _label="Caratteri (vuoto = A-Z, 0-9, simboli)"
+          arg="--chars %"/>
+
+  <hgroup>
+   <vgroup>
+    <boolean id="vignette" _label="Vignettatura" arg-unset="--no-vignette"/>
+   </vgroup>
+   <vgroup>
+    <boolean id="smooth" _label="Dissolvenza colori" arg-unset="--no-smooth"/>
+   </vgroup>
+  </hgroup>
+
+  <_description>
+Griglia di lettere e simboli che glitchano e sfumano tra colori neon.
+
+Ispirato all'effetto LetterGlitch di tpoe.dev; implementazione indipendente
+per X11 con cairo.
+  </_description>
+</screensaver>
