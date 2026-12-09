@@ -1,101 +1,101 @@
 <p align="center">
-  <img src="preview.png" alt="LetterGlItCh — salvaschermo a lettere neon" width="900">
+  <img src="preview.png" alt="LetterGlItCh — neon letter screensaver" width="900">
 </p>
 
 <h1 align="center">LetterGlItCh</h1>
 
 <p align="center">
-  <b>Salvaschermo per Linux/X11 con lettere e simboli che glitchano tra colori neon.</b><br>
-  Ispirato all'effetto <i>LetterGlitch</i> di <a href="https://tpoe.dev/">tpoe.dev</a>.<br>
-  Funziona con <b>xscreensaver</b>, <b>xfce4-screensaver</b>, su root window o come finestra di anteprima.
+  <b>A Linux/X11 screensaver with letters and symbols glitching through neon colors.</b><br>
+  Inspired by the <i>LetterGlitch</i> effect from <a href="https://tpoe.dev/">tpoe.dev</a>.<br>
+  Works with <b>xscreensaver</b>, <b>xfce4-screensaver</b>, on the root window or as a preview window.
 </p>
 
 <p align="center">
-  <a href="https://github.com/buzzqw/LetterGlItCh/releases/latest"><img src="https://img.shields.io/github/v/release/buzzqw/LetterGlItCh?label=release" alt="Ultima release"></a>
+  <a href="https://github.com/buzzqw/LetterGlItCh/releases/latest"><img src="https://img.shields.io/github/v/release/buzzqw/LetterGlItCh?label=release" alt="Latest release"></a>
   <a href="https://github.com/buzzqw/LetterGlItCh/actions/workflows/release.yml"><img src="https://github.com/buzzqw/LetterGlItCh/actions/workflows/release.yml/badge.svg" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/license-MIT-blue" alt="Licenza MIT">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License">
   <img src="https://img.shields.io/badge/Linux-X11-1793D1?logo=linux&logoColor=white" alt="Linux X11">
-  <a href="https://ko-fi.com/buzzqw"><img src="https://img.shields.io/badge/Ko--fi-Support%20LetterGlItCh-FF5E5B?logo=ko-fi&logoColor=white" alt="Ko-fi"></a>
-  <a href="https://www.paypal.com/donate/?business=azanzani%40gmail.com&item_name=LetterGlItCh"><img src="https://img.shields.io/badge/PayPal-Donate-00457C?logo=paypal&logoColor=white" alt="PayPal"></a>
 </p>
 
-Una griglia di caratteri monospace che cambiano lettera e colore in continuazione,
-con dissolvenza morbida, palette neon (ciano elettrico, teal, viola) e vignettatura
-ai bordi. Non è il solito Matrix verde: la palette è brillante e satura.
+A grid of monospace characters that constantly change letter and color, fading
+smoothly through a vivid neon palette (electric cyan, teal, purple) with a
+subtle vignette at the edges. It is not the usual dull Matrix green: the palette
+is bright and saturated.
 
-Il progetto è un'implementazione indipendente in C, senza asset esterni, con
-rendering veloce tramite **cairo** e **MIT-SHM**.
+The project is an independent C implementation with no external assets and fast
+rendering through **cairo** and **MIT-SHM**.
 
 ---
 
-## Indice
+## Contents
 
-- [Caratteristiche](#caratteristiche)
-- [Requisiti](#requisiti)
-- [Installazione](#installazione)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
   - [Debian / Ubuntu (.deb)](#debian--ubuntu-deb)
   - [Fedora / RHEL (.rpm)](#fedora--rhel-rpm)
-  - [Qualsiasi distribuzione (.run)](#qualsiasi-distribuzione-run)
-  - [Dai sorgenti](#dai-sorgenti)
-- [Configurazione](#configurazione)
-- [Uso da riga di comando](#uso-da-riga-di-comando)
-- [Disinstallazione](#disinstallazione)
-- [Compilare i pacchetti](#compilare-i-pacchetti)
-- [Come funziona](#come-funziona)
-- [Supporta il progetto](#supporta-il-progetto)
-- [Licenza](#licenza)
+  - [Any distribution (.run)](#any-distribution-run)
+  - [From source](#from-source)
+- [Configuration](#configuration)
+- [Command-line usage](#command-line-usage)
+- [Uninstallation](#uninstallation)
+- [Building packages](#building-packages)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Support the project](#support-the-project)
+- [License](#license)
 
 ---
 
-## Caratteristiche
+## Features
 
-- lettere che cambiano carattere e colore in continuazione, con dissolvenza morbida
-- palette di default del sito: `#07fdd7`, `#017e6b`, `#241a38`
-- vignettatura radiale ai bordi, come nel pannello originale
-- alone neon opzionale (`-glow`)
-- funziona con **xscreensaver**, **xfce4-screensaver**, su root window o come
-  finestra di anteprima
-- pannello **Settings** in `xscreensaver-settings` per regolare glow, luminosità,
-  velocità, densità, dissolvenza, fps, font, palette, sfondo, caratteri e altro
-- rendering veloce: cairo + X11 MIT-SHM, ridisegna solo le celle che cambiano
-- nessuna dipendenza esotica: solo cairo, X11 e Xext
-- un solo file C, nessun asset esterno
-- licenza MIT
+- letters that continuously change glyph and color with a smooth fade
+- default palette from the original site: `#07fdd7`, `#017e6b`, `#241a38`
+- radial vignette at the edges, as in the original panel
+- optional neon glow (`-glow`)
+- works with **xscreensaver**, **xfce4-screensaver**, on the root window or as
+  a preview window
+- **Settings** panel in `xscreensaver-settings` for glow, brightness, speed,
+  density, fade, fps, font, palette, background, characters and more
+- fast rendering: cairo + X11 MIT-SHM, redrawing only the cells that change
+- no exotic dependencies: just cairo, X11 and Xext
+- a single C file, no external assets
+- MIT license
 
 ---
 
-## Requisiti
+## Requirements
 
-- **Linux con X11** (non Wayland nativo; su Wayland serve XWayland)
-- uno tra:
-  - `xscreensaver` (consigliato, con pannello impostazioni completo)
+- **Linux with X11** (not native Wayland; XWayland is required on Wayland)
+- one of:
+  - `xscreensaver` (recommended, with the full settings panel)
   - `xfce4-screensaver`
-- per i pacchetti precompilati: `glibc` ≥ 2.34
+- for the prebuilt packages: `glibc` ≥ 2.34
   (Debian 12+, Ubuntu 22.04+, Fedora 39+, RHEL 9+)
 
-### Se usi il pacchetto `.deb`
+### If you use the `.deb` package
 
 ```bash
 sudo apt install ./letterglitch_1.3.1_amd64.deb
 ```
 
-Le dipendenze (`libcairo2`, `libx11-6`, `libxext6`) vengono installate
-automaticamente da `apt` se mancano.
+Dependencies (`libcairo2`, `libx11-6`, `libxext6`) are installed automatically
+by `apt` if missing.
 
-### Se usi il pacchetto `.rpm`
+### If you use the `.rpm` package
 
 ```bash
 sudo dnf install ./letterglitch-1.3.1-1.x86_64.rpm
 ```
 
-Su RHEL/CentOS può essere necessario abilitare i repository con cairo/X11
-(già presenti in un'installazione desktop standard).
+On RHEL/CentOS you may need the repositories that provide cairo/X11 (they are
+already enabled in a standard desktop installation).
 
-### Se usi il `.run` o compili dai sorgenti
+### If you use the `.run` or build from source
 
-Servono compilatore e librerie di sviluppo:
+You need a compiler and the development libraries:
 
-| Distribuzione | Comando |
+| Distribution | Command |
 |---|---|
 | Debian / Ubuntu | `sudo apt install build-essential pkg-config libcairo2-dev libx11-dev libxext-dev` |
 | Fedora / RHEL | `sudo dnf install gcc make pkgconf cairo-devel libX11-devel libXext-devel` |
@@ -104,37 +104,37 @@ Servono compilatore e librerie di sviluppo:
 
 ---
 
-## Installazione
+## Installation
 
 ### Debian / Ubuntu (.deb)
 
-Scarica il `.deb` dalla [pagina delle release](https://github.com/buzzqw/LetterGlItCh/releases/latest)
-oppure crealo tu con `packaging/build-deb.sh`.
+Download the `.deb` from the [releases page](https://github.com/buzzqw/LetterGlItCh/releases/latest)
+or build it yourself with `packaging/build-deb.sh`.
 
 ```bash
-cd ~/Scaricati
+cd ~/Downloads
 sudo apt install ./letterglitch_1.3.1_amd64.deb
 ```
 
-Il pacchetto installa:
+The package installs:
 
-- `/usr/lib/xscreensaver/letterglitch` (binario per xscreensaver e xfce4-screensaver)
-- `/usr/bin/letterglitch` (symlink per l'uso da terminale)
-- `/usr/share/xscreensaver/config/letterglitch.xml` (pannello Settings)
-- `/usr/share/applications/screensavers/letterglitch.desktop` (voce nel menu)
-- `/usr/share/man/man6/letterglitch.6.gz` (pagina man per il pulsante Documentazione)
+- `/usr/lib/xscreensaver/letterglitch` (binary for xscreensaver and xfce4-screensaver)
+- `/usr/bin/letterglitch` (symlink for command-line use)
+- `/usr/share/xscreensaver/config/letterglitch.xml` (Settings panel)
+- `/usr/share/applications/screensavers/letterglitch.desktop` (menu entry)
+- `/usr/share/man/man6/letterglitch.6.gz` (man page used by the Documentation button)
 
 ### Fedora / RHEL (.rpm)
 
-Scarica il `.rpm` dalla [pagina delle release](https://github.com/buzzqw/LetterGlItCh/releases/latest)
-oppure crealo tu con `packaging/build-rpm.sh`.
+Download the `.rpm` from the [releases page](https://github.com/buzzqw/LetterGlItCh/releases/latest)
+or build it yourself with `packaging/build-rpm.sh`.
 
 ```bash
-cd ~/Scaricati
+cd ~/Downloads
 sudo dnf install ./letterglitch-1.3.1-1.x86_64.rpm
 ```
 
-Il pacchetto installa:
+The package installs:
 
 - `/usr/libexec/xscreensaver/letterglitch`
 - `/usr/bin/letterglitch` (symlink)
@@ -142,59 +142,59 @@ Il pacchetto installa:
 - `/usr/share/applications/screensavers/letterglitch.desktop`
 - `/usr/share/man/man6/letterglitch.6.gz`
 
-### Qualsiasi distribuzione (.run)
+### Any distribution (.run)
 
-Il `.run` è un installer autoestraente: compila il programma sulla macchina di
-destinazione, quindi servono le dipendenze di compilazione indicate sopra.
+The `.run` file is a self-extracting installer: it compiles the program on the
+target machine, so the build dependencies listed above are required.
 
 ```bash
 chmod +x letterglitch-1.3.1.run
 ./letterglitch-1.3.1.run
 ```
 
-Senza opzioni l'installer rileva automaticamente i salvaschermo presenti e
-prepara tutti quelli supportati:
+With no options the installer detects the available screensavers and sets up
+every supported one:
 
-- **xscreensaver** → installa in `~/.local/bin`, aggiunge la voce in
-  `~/.xscreensaver`, copia `letterglitch.xml` in
-  `/usr/share/xscreensaver/config` (chiede sudo), installa la pagina man in
-  `~/.local/share/man/man6` e, se manca, imposta `manualCommand` in
-  `~/.Xresources` (caricato subito con `xrdb`), così il pulsante
-  **Documentazione** apre il manuale e non il browser
-- **xfce4-screensaver** → installa in `/usr/lib/xscreensaver` e crea la voce
-  nel menu (chiede sudo)
+- **xscreensaver** → installs to `~/.local/bin`, adds the entry to
+  `~/.xscreensaver`, copies `letterglitch.xml` to
+  `/usr/share/xscreensaver/config` (asks for sudo), installs the man page to
+  `~/.local/share/man/man6` and, if missing, sets `manualCommand` in
+  `~/.Xresources` (loaded immediately with `xrdb`) so the **Documentation**
+  button opens the man page instead of the browser
+- **xfce4-screensaver** → installs to `/usr/lib/xscreensaver` and creates the
+  menu entry (asks for sudo)
 
-Opzioni disponibili:
+Available options:
 
 ```bash
-./letterglitch-1.3.1.run                 # rileva e installa per tutti
-./letterglitch-1.3.1.run --system        # solo xfce4-screensaver (sudo)
-./letterglitch-1.3.1.run --xscreensaver  # solo xscreensaver
-./letterglitch-1.3.1.run --user          # solo ~/.local/bin
-./letterglitch-1.3.1.run --uninstall     # rimuove tutto
+./letterglitch-1.3.1.run                 # detect and install for every supported screensaver
+./letterglitch-1.3.1.run --system        # xfce4-screensaver only (sudo)
+./letterglitch-1.3.1.run --xscreensaver  # xscreensaver only
+./letterglitch-1.3.1.run --user          # ~/.local/bin only
+./letterglitch-1.3.1.run --uninstall     # remove everything
 ```
 
-### Dai sorgenti
+### From source
 
 ```bash
 git clone https://github.com/buzzqw/LetterGlItCh.git
 cd LetterGlItCh
 make
-./letterglitch -preview          # finestra 960x540, q/Esc per uscire
-./letterglitch -preview 1280x720 # dimensione a scelta
+./letterglitch -preview          # 960x540 window, q/Esc to quit
+./letterglitch -preview 1280x720 # custom size
 ```
 
-Per installare dai sorgenti usa lo stesso installer:
+To install from source, use the same installer:
 
 ```bash
-./install.sh                     # rileva i salvaschermo
+./install.sh                     # detect screensavers
 ./install.sh --xscreensaver
 ./install.sh --system
 ./install.sh --user
 ./install.sh --uninstall
 ```
 
-Per generare il `.run` dai sorgenti:
+To build the `.run` package from source:
 
 ```bash
 make run
@@ -202,131 +202,131 @@ make run
 
 ---
 
-## Configurazione
+## Configuration
 
 ### xscreensaver
 
-Dopo l'installazione, xscreensaver rilegge la configurazione da solo. Se serve:
+After installation, xscreensaver reloads its configuration automatically. If
+needed:
 
 ```bash
 xscreensaver-command -restart
 ```
 
-Poi apri `xscreensaver-settings`, seleziona **Letterglitch** e premi **Settings**.
-Sono disponibili:
+Then open `xscreensaver-settings`, select **Letterglitch** and press
+**Settings**. The following options are available:
 
-- **Bagliore neon** (glow)
-- **Luminosità**
-- **Intervallo glitch** (ms)
-- **Densità glitch**
-- **Dissolvenza** (ms)
+- **Neon glow**
+- **Brightness**
+- **Glitch interval** (ms)
+- **Glitch density**
+- **Fade** (ms)
 - **Frame rate**
-- **Dimensione carattere**
+- **Font size**
 - **Font**
 - **Palette** (`#rrggbb,#rrggbb,...`)
-- **Sfondo**
-- **Caratteri**
-- **Vignettatura**
-- **Dissolvenza colori**
-- **Larghezza / altezza cella**
+- **Background**
+- **Characters**
+- **Vignette**
+- **Color fade**
+- **Cell width / height**
 
-I valori vengono salvati da xscreensaver nella riga `programs:` di
-`~/.xscreensaver`. Reinstallando, il percorso del binario viene aggiornato
-senza perdere le opzioni scelte.
+The values are saved by xscreensaver in the `programs:` line of
+`~/.xscreensaver`. When reinstalling, the binary path is updated without
+losing the chosen options.
 
 ### xfce4-screensaver
 
-Apri **Impostazioni → Screensaver** e scegli **Glitch di lettere**.
+Open **Settings → Screensaver** and choose **Letter Glitch**.
 
-Per personalizzare i parametri, modifica la riga `Exec=` del file:
+To customize the parameters, edit the `Exec=` line of:
 
 ```
 ~/.local/share/applications/screensavers/letterglitch.desktop
 ```
 
-Esempio:
+Example:
 
 ```
 Exec=/usr/lib/xscreensaver/letterglitch -fontsize 36 -glow 0.3
 ```
 
-Reinstallando viene aggiornato solo il percorso del programma: le opzioni
-restano.
+Reinstalling updates only the program path: the options are preserved.
 
 ---
 
-## Uso da riga di comando
+## Command-line usage
 
 ```bash
-letterglitch -preview                 # finestra di anteprima
-letterglitch -preview 1280x720        # dimensione a scelta
-letterglitch -root                    # disegna sulla root window
-letterglitch -window 0x123456         # disegna nella finestra X indicata
-letterglitch -snapshot prova.png -size 1920x1080
+letterglitch -preview                 # preview window
+letterglitch -preview 1280x720        # custom size
+letterglitch -root                    # draw on the root window
+letterglitch -window 0x123456         # draw into the given X window
+letterglitch -snapshot test.png -size 1920x1080
 ```
 
-Opzioni principali:
+Main options:
 
 ```
--colors LISTA       palette, es. "#07fdd7,#017e6b,#241a38"
-                    (ripetere un colore lo rende più frequente)
--bg COLORE          colore di sfondo (default #101010)
--chars STRINGA      caratteri usati (UTF-8; il font deve contenerli)
--font NOME          font (default "monospace")
--fontsize N         dimensione in pixel (default 32)
--cellw N -cellh N   dimensioni cella (default: automatiche dal font)
--brightness F       moltiplicatore di luminosità (default 1.0)
--glow F             alone neon 0..1 (default 0; costa più CPU)
--no-glow            disabilita l'alone
--vignette           scurisce i bordi (default)
--no-vignette        bordi senza vignettatura
--smooth             dissolvenza dei colori (default)
--no-smooth          cambio colore immediato
--speed MS           intervallo tra i glitch in ms (default 33)
--density F          frazione di celle che cambia a ogni glitch (default 0.05)
--fade MS            durata della dissolvenza (default 300)
--fps N              frame al secondo massimi (default 30)
--seed N             seme casuale
--duration SEC       esce dopo SEC secondi
--size WxH           dimensione finestra/anteprima/snapshot
--preview [WxH]      finestra di anteprima ridimensionabile
--root               disegna sulla root window
--window ID          disegna nella finestra X indicata
--snapshot FILE.png  salva un fotogramma ed esce
--help               aiuto
--version            versione
+-colors LIST       palette, e.g. "#07fdd7,#017e6b,#241a38"
+                   (repeating a color makes it more frequent)
+-bg COLOR          background color (default #101010)
+-chars STRING      characters to use (UTF-8; the font must contain them)
+-font NAME         font (default "monospace")
+-fontsize N        size in pixels (default 32)
+-cellw N -cellh N  cell width and height (default: computed from the font)
+-brightness F      brightness multiplier (default 1.0)
+-glow F            neon glow 0..1 (default 0; costs more CPU)
+-no-glow           disable the glow
+-vignette          darken the edges (default)
+-no-vignette       edges without vignette
+-smooth            smooth color fading (default)
+-no-smooth         immediate color changes
+-speed MS          interval between glitches in ms (default 33)
+-density F         fraction of cells that change at each glitch (default 0.05)
+-fade MS           fade duration in ms (default 300)
+-fps N             maximum frames per second (default 30)
+-seed N            random seed
+-duration SEC      exit after SEC seconds
+-size WxH          window/preview/snapshot size
+-preview [WxH]     resizable preview window
+-root              draw on the root window
+-window ID         draw into the given X window
+-snapshot FILE.png save one frame and exit
+-help              help
+-version           version
 ```
 
-Sono accettate sia le opzioni con un trattino (`-glow`) sia quelle con due
-trattini (`--glow`), per compatibilità con xscreensaver.
+Both single-dash (`-glow`) and double-dash (`--glow`) options are accepted for
+xscreensaver compatibility.
 
-### Esempi di palette
+### Palette examples
 
-Ancora più brillante:
+Even brighter:
 
 ```bash
 letterglitch -colors "#07fdd7,#00fff0,#7bffcf,#017e6b,#241a38" -glow 0.35
 ```
 
-Solo ciano/teal:
+Cyan/teal only:
 
 ```bash
 letterglitch -colors "#07fdd7,#00e0c0,#013d35"
 ```
 
-Con accenti viola:
+With purple accents:
 
 ```bash
 letterglitch -colors "#A476FF,#07fdd7,#241a38"
 ```
 
-Più denso (più celle, più CPU):
+Denser (more cells, more CPU):
 
 ```bash
 letterglitch -fontsize 20
 ```
 
-Più grande e leggibile:
+Larger and more readable:
 
 ```bash
 letterglitch -fontsize 40
@@ -334,59 +334,58 @@ letterglitch -fontsize 40
 
 ---
 
-## Disinstallazione
+## Uninstallation
 
-### Pacchetto Debian/Ubuntu
+### Debian/Ubuntu package
 
 ```bash
 sudo apt remove letterglitch
 ```
 
-### Pacchetto Fedora/RHEL
+### Fedora/RHEL package
 
 ```bash
 sudo dnf remove letterglitch
 ```
 
-### Installer .run
+### `.run` installer
 
 ```bash
 ./letterglitch-1.3.1.run --uninstall
 ```
 
-Rimuove binari, voce in `~/.xscreensaver`, XML e voce nel menu.
+This removes the binaries, the `~/.xscreensaver` entry, the XML file and the
+menu entry.
 
 ---
 
-## Compilare i pacchetti
+## Building packages
 
-I pacchetti vengono creati in `dist/`.
+Packages are written to `dist/`.
 
-### Tutti
+### All packages
 
 ```bash
 packaging/build-all.sh
 ```
 
-### Solo Debian/Ubuntu
+### Debian/Ubuntu only
 
-Richiede `dpkg-deb`:
+Requires `dpkg-deb`:
 
 ```bash
 packaging/build-deb.sh
 ```
 
-### Solo Fedora/RHEL
+### Fedora/RHEL only
 
-Richiede `rpmbuild`:
+Requires `rpmbuild`:
 
 ```bash
 packaging/build-rpm.sh
 ```
 
-### Solo integratori
-
-Il `.run`:
+### `.run` only
 
 ```bash
 ./make-run.sh
@@ -394,43 +393,42 @@ Il `.run`:
 
 ---
 
-## Come funziona
+## How it works
 
-- griglia di caratteri con cella pari all'avanzamento del font monospace
-  (32 px → circa 19×40 px per cella)
-- ogni `speed` ms una frazione `density` delle celle riceve un nuovo
-  carattere e un nuovo colore target
-- il colore corrente interpola verso il target in `fade` ms
-- la vignettatura è applicata al momento del disegno, sfumando i colori verso
-  lo sfondo
-- il frame viene disegnato in un'immagine cairo e trasferito alla finestra
-  con MIT-SHM; solo le celle cambiate vengono ridisegnate
-- l'alone opzionale disegna la scena su una superficie a 1/4 di risoluzione,
-  la sfoca e la somma al frame
-- con xscreensaver il programma disegna nella finestra indicata da
+- character grid whose cell matches the advance of the monospace font
+  (32 px → about 19×40 px per cell)
+- every `speed` ms a fraction `density` of the cells receives a new character
+  and a new target color
+- the current color interpolates toward the target over `fade` ms
+- the vignette is applied while drawing, fading colors toward the background
+- the frame is drawn into a cairo image and transferred to the window with
+  MIT-SHM; only changed cells are redrawn
+- the optional glow renders the scene at 1/4 resolution, blurs it and adds it
+  to the final frame
+- under xscreensaver the program draws into the window specified by
   `$XSCREENSAVER_WINDOW`
-- con xscreensaver-settings il pannello dei parametri viene generato da
+- the settings panel in xscreensaver-settings is generated from
   `letterglitch.xml`
 
-### Prestazioni
+### Performance
 
-Ogni glifo viene renderizzato una volta sola e poi copiato nel buffer; al
-server X vengono inviate solo le fasce modificate. Con `-glow` l'alone si
-aggiorna un frame su due.
+Each glyph is rendered once and then copied into the buffer; only changed
+bands are sent to the X server. With `-glow` the glow layer is updated every
+other frame.
 
 ---
 
-## Problemi comuni
+## Troubleshooting
 
-### Il pulsante Documentazione mostra "URI non supportato"
+### The Documentation button shows "URI not supported"
 
-`xscreensaver-settings` apre il manuale con la risorsa X `manualCommand`, che
-di default usa `xdg-open man:...`. Su alcuni sistemi `xdg-open` passa l'URI a
-Chrome, che non supporta lo schema `man:`.
+`xscreensaver-settings` opens the manual through the X resource
+`manualCommand`, which by default uses `xdg-open man:...`. On some systems
+`xdg-open` passes the URI to Chrome, which does not support the `man:` scheme.
 
-L'installer `.run` imposta automaticamente un terminale in `~/.Xresources`.
-Se hai installato il pacchetto `.deb`/`.rpm` e il problema resta, aggiungi a
-mano:
+The `.run` installer automatically configures a terminal in `~/.Xresources`.
+If you installed the `.deb`/`.rpm` package and the problem persists, add it
+manually:
 
 ```bash
 cat >> ~/.Xresources <<'EOF'
@@ -439,33 +437,31 @@ EOF
 xrdb -merge ~/.Xresources
 ```
 
-Se non usi `xfce4-terminal`, sostituiscilo con `xterm -T '%s manual' -e man %s`
-o con il tuo terminale preferito. Riapri `xscreensaver-settings`.
+If you do not use `xfce4-terminal`, replace it with
+`xterm -T '%s manual' -e man %s` or your preferred terminal. Then reopen
+`xscreensaver-settings`.
 
 ### Wayland
 
-Il programma disegna su X11. Su una sessione Wayland funziona tramite
-XWayland, ma il salvaschermo deve essere avviato da un demone X11
-(xscreensaver o xfce4-screensaver).
+The program draws on X11. On a Wayland session it works through XWayland, but
+the screensaver must be started by an X11 daemon (xscreensaver or
+xfce4-screensaver).
 
 ---
 
-## Supporta il progetto
+## Support the project
 
-LetterGlItCh è gratuito e senza paywall. Se ti è utile, puoi sostenere lo
-sviluppo:
+If LetterGlItCh is useful to you, you can support development through
+[PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=azanzani@gmail.com&item_name=Support+LetterGlItCh+Project).
 
-- **PayPal**: [Dona con PayPal](https://www.paypal.com/donate/?business=azanzani%40gmail.com&item_name=LetterGlItCh)
-- **Ko-fi**: [ko-fi.com/buzzqw](https://ko-fi.com/buzzqw)
-
-Grazie!
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/buzzqw)
 
 ---
 
-## Licenza
+## License
 
-Distribuito con licenza **MIT**. Vedi [LICENSE](LICENSE).
+Distributed under the **MIT** license. See [LICENSE](LICENSE).
 
-Il nome "LetterGlitch" si riferisce all'effetto originale del sito
-[tpoe.dev](https://tpoe.dev/); questo progetto è un'implementazione
-indipendente per X11 e non è affiliato con tpoe.dev.
+The name "LetterGlitch" refers to the original effect from
+[tpoe.dev](https://tpoe.dev/); this project is an independent implementation
+for X11 and is not affiliated with tpoe.dev.
