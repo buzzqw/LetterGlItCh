@@ -57,7 +57,7 @@
 #define DEFAULT_CHARS  "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$&*()-_+=/[]{};:<>,0123456789"
 #define DEFAULT_BG     "#101010"
 
-#define VERSION "1.5.0"
+#define VERSION "1.5.1"
 #define GLOW_EVERY 2                  /* ricalcola l'alone ogni N frame       */
 
 typedef struct {
@@ -147,9 +147,12 @@ typedef struct {
     Cell       *cells;
 
     /* glow */
-    uint32_t   *glow_buf, *blur_tmp;
-    uint32_t   *under;          /* sfondo + alone, a risoluzione piena */
-    uint32_t   *line;
+    uint32_t   *glow_buf, *blur_tmp; /* dopo update_glow: sfondo + alone */
+    int        *xmap;           /* x schermo -> colonna nel livello a 1/4 */
+    int        *ymap;           /* y schermo -> offset di riga nel livello */
+    uint32_t   *line;           /* una riga dell'alone ingrandita */
+    uint32_t   *row_fg;         /* colore del testo per pixel della riga */
+    uint8_t    *row_mask;       /* maschere di una riga di pixel */
     int         gw, gh;
     int         glow_age;
 
@@ -201,6 +204,10 @@ typedef struct {
     int                 wl_full_damage;
     int                 wl_ndamage;
     struct { int x, y, w, h; } wl_damage[128];
+    /* zone non ancora copiate in ciascun buffer di trasporto */
+    int                 wl_bfull[2];
+    int                 wl_bndamage[2];
+    struct { int x, y, w, h; } wl_bdamage[2][128];
     int                 wl_out_w, wl_out_h;
     struct xdg_wm_base *xdg_wm_base;
     struct xdg_surface *xdg_surface;
@@ -210,13 +217,11 @@ typedef struct {
 #endif
 } App;
 
-#ifdef HAVE_WAYLAND
 static void wayland_setup_buffer(App *a);
 static void wayland_release_buffer(App *a, int wait);
 static void wayland_commit(App *a);
 static void wayland_add_damage(App *a, int x, int y, int w, int h);
 static void wayland_cleanup(App *a);
-#endif
 static int run_wayland(App *a);
 static int run_all_outputs(App *a, int argc, char **argv);
 
@@ -591,14 +596,20 @@ static void build_grid(App *a) {
     free(a->span_hi);
     a->span_lo = xalloc(sizeof(int) * a->rows);
     a->span_hi = xalloc(sizeof(int) * a->rows);
+    free(a->row_fg);
+    free(a->row_mask);
+    a->row_fg = xalloc(sizeof(uint32_t) * (size_t)a->cols * a->cw);
+    a->row_mask = xalloc((size_t)a->cols * a->cw);
 }
 
 static void alloc_glow(App *a) {
     free(a->glow_buf);
     free(a->blur_tmp);
-    free(a->under);
+    free(a->xmap);
+    free(a->ymap);
     free(a->line);
-    a->glow_buf = a->blur_tmp = a->under = a->line = NULL;
+    a->glow_buf = a->blur_tmp = a->line = NULL;
+    a->xmap = a->ymap = NULL;
 
     if (a->glow <= 0.0) return;
 
@@ -610,7 +621,13 @@ static void alloc_glow(App *a) {
     size_t small = sizeof(uint32_t) * (size_t)a->gw * a->gh;
     a->glow_buf = xalloc(small);
     a->blur_tmp = xalloc(small);
-    a->under = xalloc(sizeof(uint32_t) * (size_t)a->width * a->height);
+    /* ingrandimento nearest: precalcola la corrispondenza dei pixel */
+    a->xmap = xalloc(sizeof(int) * (size_t)a->width);
+    a->ymap = xalloc(sizeof(int) * (size_t)a->height);
+    for (int x = 0; x < a->width; x++)
+        a->xmap[x] = (int)((int64_t)x * a->gw / a->width);
+    for (int y = 0; y < a->height; y++)
+        a->ymap[y] = (int)((int64_t)y * a->gh / a->height) * a->gw;
     a->line = xalloc(sizeof(uint32_t) * (size_t)a->width);
 }
 
@@ -634,7 +651,8 @@ static inline uint32_t cell_pixel(const App *a, const Cell *cell) {
         clampf(cell->cur.b * br, 0.0f, 1.0f) * s + a->bg.b * (1.0f - s));
 }
 
-/* d + (s - d) * m / 255, su due canali per volta */
+/* d + (s - d) * m / 255, su due canali per volta.
+ * Esatto anche agli estremi: m = 0 da' d, m = 255 da' s. */
 static inline uint32_t blend(uint32_t d, uint32_t s, uint32_t m) {
     uint32_t n = 255 - m;
     uint32_t rb = (s & 0xFF00FFu) * m + (d & 0xFF00FFu) * n + 0x800080u;
@@ -642,6 +660,52 @@ static inline uint32_t blend(uint32_t d, uint32_t s, uint32_t m) {
     rb = ((rb + ((rb >> 8) & 0xFF00FFu)) >> 8) & 0xFF00FFu;
     g  = ((g  + ((g  >> 8) & 0x00FF00u)) >> 8) & 0x00FF00u;
     return 0xFF000000u | rb | g;
+}
+
+/* blend() su una riga intera, un byte per volta con aritmetica a 16 bit:
+ * stesso risultato esatto, ma il compilatore lo vettorizza (pmullw).
+ * Lo sfondo e' d[] oppure, se d == NULL, il colore uniforme bg. */
+static inline void blend_row(uint32_t *restrict out, const uint32_t *restrict d,
+                             uint32_t bg, uint32_t fg,
+                             const uint8_t *restrict m, int w) {
+    uint8_t *o = (uint8_t *)out;
+    uint8_t f[4], b[4];
+    memcpy(f, &fg, 4);
+    memcpy(b, &bg, 4);
+    if (d) {
+        const uint8_t *db = (const uint8_t *)d;
+        for (int x = 0; x < w; x++) {
+            uint16_t mm = m[x], nn = (uint16_t)(255 - mm);
+            for (int k = 0; k < 4; k++) {
+                uint16_t t = (uint16_t)(db[4 * x + k] * nn + f[k] * mm + 128);
+                o[4 * x + k] = (uint8_t)((t + (t >> 8)) >> 8);
+            }
+        }
+    } else {
+        for (int x = 0; x < w; x++) {
+            uint16_t mm = m[x], nn = (uint16_t)(255 - mm);
+            for (int k = 0; k < 4; k++) {
+                uint16_t t = (uint16_t)(b[k] * nn + f[k] * mm + 128);
+                o[4 * x + k] = (uint8_t)((t + (t >> 8)) >> 8);
+            }
+        }
+    }
+}
+
+/* Come blend_row ma con colore del testo per pixel. */
+static void blend_row_fg(uint32_t *restrict out, const uint32_t *restrict d,
+                         const uint32_t *restrict fg,
+                         const uint8_t *restrict m, int w) {
+    uint8_t *o = (uint8_t *)out;
+    const uint8_t *db = (const uint8_t *)d, *fb = (const uint8_t *)fg;
+    for (int x = 0; x < w; x++) {
+        uint16_t mm = m[x], nn = (uint16_t)(255 - mm);
+        for (int k = 0; k < 4; k++) {
+            uint16_t t = (uint16_t)(db[4 * x + k] * nn +
+                                    fb[4 * x + k] * mm + 128);
+            o[4 * x + k] = (uint8_t)((t + (t >> 8)) >> 8);
+        }
+    }
 }
 
 static inline uint32_t add_sat(uint32_t x, uint32_t y) {
@@ -662,20 +726,26 @@ static void blit_cell(App *a, int c, int r) {
     int h = a->height - y0 < a->ch ? a->height - y0 : a->ch;
     const uint8_t *mask = a->atlas + (size_t)cell->ci * a->cw * a->ch;
 
-    const int *ink = a->ink + 2 * (size_t)cell->ci * a->ch;
-
-    for (int y = 0; y < h; y++) {
-        uint32_t *out = a->pix + (size_t)(y0 + y) * a->pstride + x0;
-        const uint8_t *m = mask + (size_t)y * a->cw;
-        if (a->under)
-            memcpy(out, a->under + (size_t)(y0 + y) * a->width + x0,
-                   sizeof(uint32_t) * (size_t)w);
-        else
-            for (int x = 0; x < w; x++) out[x] = bg;
-        int end = ink[2 * y + 1] < w ? ink[2 * y + 1] : w;
-        for (int x = ink[2 * y]; x < end; x++) {
-            uint32_t v = m[x];
-            if (v) out[x] = v == 255 ? fg : blend(out[x], fg, v);
+    if (a->glow_buf) {
+        /* l'alone si legge direttamente dal livello a 1/4 */
+        const int *xm = a->xmap + x0;
+        for (int y = 0; y < h; y++) {
+            uint32_t *restrict out = a->pix + (size_t)(y0 + y) * a->pstride + x0;
+            const uint8_t *m = mask + (size_t)y * a->cw;
+            const uint32_t *g = a->glow_buf + a->ymap[y0 + y];
+            for (int x = 0; x < w; x++)
+                out[x] = blend(g[xm[x]], fg, m[x]);
+        }
+    } else {
+        const int *ink = a->ink + 2 * (size_t)cell->ci * a->ch;
+        for (int y = 0; y < h; y++) {
+            uint32_t *restrict out = a->pix + (size_t)(y0 + y) * a->pstride + x0;
+            const uint8_t *m = mask + (size_t)y * a->cw;
+            int lo = ink[2 * y], hi = ink[2 * y + 1] < w ? ink[2 * y + 1] : w;
+            if (lo > hi) lo = hi;
+            for (int x = 0; x < lo; x++) out[x] = bg;
+            blend_row(out + lo, NULL, bg, fg, m + lo, hi - lo);
+            for (int x = hi; x < w; x++) out[x] = bg;
         }
     }
     cell->dirty = 0;
@@ -732,7 +802,7 @@ static void blur_v(const uint32_t *src, uint32_t *dst, int w, int h) {
     }
 }
 
-/* Ricalcola l'alone a 1/4 e lo espande in a->under (gia' sommato a bg). */
+/* Ricalcola l'alone a 1/4 in a->glow_buf, gia' sommato allo sfondo. */
 static void update_glow(App *a) {
     memset(a->glow_buf, 0, sizeof(uint32_t) * (size_t)a->gw * a->gh);
     float br = (float)a->brightness, strength = (float)a->glow;
@@ -765,21 +835,11 @@ static void update_glow(App *a) {
         blur_v(a->blur_tmp, a->glow_buf, a->gw, a->gh);
     }
 
-    /* ingrandimento nearest: ogni riga piccola si calcola una volta sola */
+    /* lo sfondo si somma una volta sola, sul livello piccolo */
     uint32_t bg = pack(a->bg.r, a->bg.g, a->bg.b);
-    int last = -1;
-    for (int y = 0; y < a->height; y++) {
-        int sy = (int)((int64_t)y * a->gh / a->height);
-        if (sy != last) {
-            const uint32_t *in = a->glow_buf + (size_t)sy * a->gw;
-            for (int x = 0; x < a->width; x++)
-                a->line[x] =
-                    add_sat(bg, in[(int64_t)x * a->gw / a->width]);
-            last = sy;
-        }
-        memcpy(a->under + (size_t)y * a->width, a->line,
-               sizeof(uint32_t) * (size_t)a->width);
-    }
+    size_t n = (size_t)a->gw * a->gh;
+    for (size_t i = 0; i < n; i++)
+        a->glow_buf[i] = add_sat(bg, a->glow_buf[i]);
 }
 
 static void put_rect(App *a, int x, int y, int w, int h) {
@@ -811,11 +871,48 @@ static void finish_present(App *a) {
         XFlush(a->dpy);
 }
 
+/* Ridisegno completo con alone, per righe di pixel: ogni riga dell'alone
+ * si ingrandisce una volta in a->line, le maschere delle celle si
+ * affiancano in a->row_mask e la riga si fonde in un solo passaggio
+ * lungo (vettorizzabile) invece che a pezzetti di una cella. */
+static void paint_glow_rows(App *a) {
+    size_t cell = (size_t)a->cw * a->ch;
+    for (int r = 0; r < a->rows; r++) {
+        Cell *row = &a->cells[(size_t)r * a->cols];
+        for (int c = 0; c < a->cols; c++) {
+            uint32_t fg = cell_pixel(a, &row[c]);
+            uint32_t *f = a->row_fg + (size_t)c * a->cw;
+            for (int x = 0; x < a->cw; x++) f[x] = fg;
+            row[c].drawn_px = fg;
+            row[c].drawn_ci = row[c].ci;
+            row[c].dirty = 0;
+        }
+        int y0 = r * a->ch;
+        int h = a->height - y0 < a->ch ? a->height - y0 : a->ch;
+        for (int y = 0; y < h; y++) {
+            const uint32_t *g = a->glow_buf + a->ymap[y0 + y];
+            if (y == 0 || a->ymap[y0 + y] != a->ymap[y0 + y - 1])
+                for (int x = 0; x < a->width; x++)
+                    a->line[x] = g[a->xmap[x]];
+            for (int c = 0; c < a->cols; c++)
+                memcpy(a->row_mask + (size_t)c * a->cw,
+                       a->atlas + cell * row[c].ci + (size_t)y * a->cw,
+                       (size_t)a->cw);
+            blend_row_fg(a->pix + (size_t)(y0 + y) * a->pstride, a->line,
+                         a->row_fg, a->row_mask, a->width);
+        }
+    }
+}
+
 static void paint_all(App *a) {
-    if (a->under) update_glow(a);
-    for (int r = 0; r < a->rows; r++)
-        for (int c = 0; c < a->cols; c++)
-            blit_cell(a, c, r);
+    if (a->glow_buf) {
+        update_glow(a);
+        paint_glow_rows(a);
+    } else {
+        for (int r = 0; r < a->rows; r++)
+            for (int c = 0; c < a->cols; c++)
+                blit_cell(a, c, r);
+    }
     a->pending_dirty = 0;
     a->glow_stale = 0;
     a->glow_age = 0;
@@ -1248,8 +1345,11 @@ static void cleanup(App *a) {
     free(a->span_hi);
     free(a->glow_buf);
     free(a->blur_tmp);
-    free(a->under);
+    free(a->xmap);
+    free(a->ymap);
     free(a->line);
+    free(a->row_fg);
+    free(a->row_mask);
     if (a->face) cairo_font_face_destroy(a->face);
     free(a->atlas);
     free(a->ink);
@@ -1554,7 +1654,27 @@ static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
     .closed = layer_surface_closed_cb,
 };
 
+static void wayland_buffer_damage(App *a, int i, int x, int y, int w, int h) {
+    if (a->wl_bfull[i]) return;
+    if (a->wl_bndamage[i] >= (int)(sizeof(a->wl_bdamage[i]) /
+                                   sizeof(a->wl_bdamage[i][0]))) {
+        a->wl_bfull[i] = 1;
+        return;
+    }
+    int n = a->wl_bndamage[i]++;
+    a->wl_bdamage[i][n].x = x;
+    a->wl_bdamage[i][n].y = y;
+    a->wl_bdamage[i][n].w = w;
+    a->wl_bdamage[i][n].h = h;
+}
+
 static void wayland_add_damage(App *a, int x, int y, int w, int h) {
+    for (int i = 0; i < 2; i++) {
+        if (x <= 0 && y <= 0 && w >= a->width && h >= a->height)
+            a->wl_bfull[i] = 1;
+        else
+            wayland_buffer_damage(a, i, x, y, w, h);
+    }
     if (a->wl_full_damage) return;
     if (x <= 0 && y <= 0 && w >= a->width && h >= a->height) {
         a->wl_full_damage = 1;
@@ -1589,12 +1709,26 @@ static void wayland_commit(App *a) {
     int dst_stride = a->wl_stride / 4;
 
     /* Each transport buffer must hold the complete frame because the
-     * compositor may display either one; only the damage rectangles below
-     * are uploaded. */
-    for (int y = 0; y < a->height; y++)
-        memcpy(dst + (size_t)y * dst_stride,
-               a->pix + (size_t)y * a->pstride,
-               (size_t)a->width * 4);
+     * compositor may display either one: copy only what changed since
+     * this buffer was last filled (its own damage list, which also
+     * covers the frames that went to the other buffer meanwhile). */
+    if (a->wl_bfull[idx]) {
+        for (int y = 0; y < a->height; y++)
+            memcpy(dst + (size_t)y * dst_stride,
+                   a->pix + (size_t)y * a->pstride,
+                   (size_t)a->width * 4);
+    } else {
+        for (int i = 0; i < a->wl_bndamage[idx]; i++) {
+            int rx = a->wl_bdamage[idx][i].x, ry = a->wl_bdamage[idx][i].y;
+            int rw = a->wl_bdamage[idx][i].w, rh = a->wl_bdamage[idx][i].h;
+            for (int y = ry; y < ry + rh; y++)
+                memcpy(dst + (size_t)y * dst_stride + rx,
+                       a->pix + (size_t)y * a->pstride + rx,
+                       (size_t)rw * 4);
+        }
+    }
+    a->wl_bfull[idx] = 0;
+    a->wl_bndamage[idx] = 0;
 
     if (a->wl_full_damage) {
         wl_surface_damage(a->wl_surface, 0, 0, a->width, a->height);
@@ -1657,6 +1791,8 @@ static int wayland_make_buffer(App *a, int idx) {
     }
 
     a->wl_busy[idx] = 0;
+    a->wl_bfull[idx] = 1;
+    a->wl_bndamage[idx] = 0;
     wl_buffer_add_listener(a->wl_buffers[idx], &wl_buffer_listener, a);
     return 1;
 }
@@ -2177,7 +2313,7 @@ static int run_wayland(App *a) {
             if (animating || a->pending_dirty > 0) a->glow_stale = 1;
 
             if (a->dirty ||
-                (a->under && ++a->glow_age >= GLOW_EVERY && a->glow_stale)) {
+                (a->glow_buf && ++a->glow_age >= GLOW_EVERY && a->glow_stale)) {
                 render_full(a);
                 a->frames++;
             } else if (a->pending_dirty > 0) {
@@ -2633,7 +2769,7 @@ int main(int argc, char **argv) {
             if (animating || a.pending_dirty > 0) a.glow_stale = 1;
 
             if (a.dirty ||
-                (a.under && ++a.glow_age >= GLOW_EVERY && a.glow_stale)) {
+                (a.glow_buf && ++a.glow_age >= GLOW_EVERY && a.glow_stale)) {
                 render_full(&a);
                 a.frames++;
             } else if (a.pending_dirty > 0) {
